@@ -5,9 +5,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PublishAot>true</PublishAot>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- SqlClient 的 SQL CLR 自定义类型依赖反射，网关只读取 nvarchar。 -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104</WarningsNotAsErrors>
     <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <Content Update="appsettings.json" TargetPath="gateway/appsettings.json" />
+    <IlcArg Include="--singlewarnassembly:Microsoft.Data.SqlClient" />
+    <RuntimeHostConfigurationOption Include="Switch.Microsoft.Data.SqlClient.EnableAppConfig" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="Switch.Microsoft.Data.SqlClient.EnableAzureExtensionDiscovery" Value="false" Trim="true" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
   </ItemGroup>
 </Project>

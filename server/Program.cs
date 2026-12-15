@@ -8,6 +8,7 @@ var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
 
 builder.Services.ConfigureHttpJsonOptions(options =>
   options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default));
+builder.Services.AddSingleton<GatewayDatabase>();
 builder.Services.AddSingleton<GatewayConfig>();
 builder.Services.AddSingleton<GatewayProxy>();
 builder.Services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler

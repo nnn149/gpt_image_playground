@@ -10,8 +10,7 @@
       "cwd": "${workspaceFolder}/server",
       "args": ["--urls", "http://127.0.0.1:8080"],
       "env": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "PLAYGROUND_GATEWAY_CONFIG_PATH": "${workspaceFolder}/server/appsettings.json"
+        "ASPNETCORE_ENVIRONMENT": "Development"
       },
       "console": "internalConsole"
     },
@@ -62,8 +61,7 @@
       "cwd": "${workspaceFolder}/server",
       "args": ["--urls", "http://127.0.0.1:8080"],
       "env": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "PLAYGROUND_GATEWAY_CONFIG_PATH": "${workspaceFolder}/server/appsettings.json"
+        "ASPNETCORE_ENVIRONMENT": "Development"
       },
       "console": "internalConsole",
       "serverReadyAction": {

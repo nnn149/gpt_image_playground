@@ -6,15 +6,15 @@ services:
       args:
         VITE_DEFAULT_API_URL: "${VITE_DEFAULT_API_URL:-}"
         VITE_GATEWAY_PRESETS: "${VITE_GATEWAY_PRESETS:-true}"
-    environment:
-      PLAYGROUND_GATEWAY_CONFIG_PATH: /config/appsettings.json
     env_file:
       - path: "${PLAYGROUND_GATEWAY_ENV_FILE:-./gateway.env}"
         required: false
     volumes:
       - type: bind
-        source: "${PLAYGROUND_GATEWAY_CONFIG_DIR:-../../server}"
-        target: /config
+        source: ../../server/appsettings.json
+        target: /app/appsettings.json
         read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"

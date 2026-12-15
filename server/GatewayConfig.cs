@@ -2,11 +2,11 @@ using System.Buffers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-internal sealed partial class GatewayConfig(ILogger<GatewayConfig> logger)
+internal sealed partial class GatewayConfig(GatewayDatabase database, ILogger<GatewayConfig> logger)
 {
   private static readonly string[] PublicProfileFields =
   [
-    "id", "name", "provider", "apiMode", "model", "selectedModel", "showInModelList", "description",
+    "id", "name", "provider", "apiMode", "model", "showInModelList", "description",
     "timeout", "streamImages", "streamPartialImages", "responseFormatB64Json",
     "reasoningEffort", "imageGenerationModel", "svgModel", "svgReasoningEffort",
     "transparentBackgroundMethod", "codexCli"
@@ -14,13 +14,10 @@ internal sealed partial class GatewayConfig(ILogger<GatewayConfig> logger)
 
   private static readonly string[] PublicAgentFields = ["apiConfigMode", "textProfileId", "imageProfileId"];
 
-  private readonly string configPath = Environment.GetEnvironmentVariable("PLAYGROUND_GATEWAY_CONFIG_PATH")
-    ?? Path.Combine(AppContext.BaseDirectory, "gateway", "appsettings.json");
-
   internal async Task<IResult> GetPresetAsync(HttpContext context)
   {
     context.Response.Headers.CacheControl = "no-store";
-    var snapshot = await ReadAsync(context.RequestAborted);
+    var snapshot = await ReadAsync(null, context.RequestAborted);
     if (snapshot is null) return Results.Text("网关配置不可用", statusCode: StatusCodes.Status503ServiceUnavailable);
 
     var bytes = new ArrayBufferWriter<byte>();
@@ -49,14 +46,12 @@ internal sealed partial class GatewayConfig(ILogger<GatewayConfig> logger)
     return Results.Bytes(bytes.WrittenSpan.ToArray(), "application/json");
   }
 
-  internal async Task<GatewaySnapshot?> ReadAsync(CancellationToken cancellationToken)
+  internal async Task<GatewaySnapshot?> ReadAsync(string? channelId, CancellationToken cancellationToken)
   {
     try
     {
-      // 配置文件可在请求期间被重新发布，每次请求只使用打开时的文件快照。
-      await using var stream = File.Open(configPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-      using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-      var config = doc.RootElement.GetProperty("ApiGateway");
+      using var doc = await database.ReadAsync(channelId, cancellationToken);
+      var config = doc.RootElement;
       var profiles = config.GetProperty("profiles");
       var channels = new Dictionary<string, GatewayChannel>(StringComparer.Ordinal);
       var configuredIds = new HashSet<string>(StringComparer.Ordinal);
@@ -74,12 +69,11 @@ internal sealed partial class GatewayConfig(ILogger<GatewayConfig> logger)
         var auth = upstream.TryGetProperty("auth", out var configuredAuth)
           ? configuredAuth.GetString()
           : provider == "google" ? "googleApiKey" : "bearer";
-        var keyEnv = RequiredString(upstream, "apiKeyEnv");
+        var apiKey = upstream.TryGetProperty("apiKey", out var key) ? key.GetString() : null;
         var baseUrl = RequiredString(upstream, "baseUrl");
         RequiredString(profile, "name");
-        RequiredString(profile, "model");
+        var model = RequiredString(profile, "model");
 
-        if (!EnvironmentName().IsMatch(keyEnv)) throw new InvalidDataException("环境变量名格式无效。");
         if (auth is not ("bearer" or "googleApiKey"))
           throw new InvalidDataException($"渠道 {id} 的 upstream.auth 只支持 bearer 和 googleApiKey。");
         if (provider is not ("openai" or "google" or "bytedance")
@@ -89,28 +83,17 @@ internal sealed partial class GatewayConfig(ILogger<GatewayConfig> logger)
             || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0)
           throw new InvalidDataException("上游地址必须是 HTTP 或 HTTPS API 基址。");
 
-        var modelMap = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (upstream.TryGetProperty("modelMap", out var mapping))
+        var upstreamModel = upstream.TryGetProperty("model", out var target) ? target.GetString()?.Trim() : null;
+        if (provider == "google" && !string.IsNullOrEmpty(upstreamModel))
         {
-          foreach (var entry in mapping.EnumerateObject())
-          {
-            var source = entry.Name;
-            var target = entry.Value.GetString();
-            if (string.IsNullOrWhiteSpace(target) || target != target.Trim())
-              throw new InvalidDataException($"渠道 {id} 的上游模型 ID 无效。");
-            if (provider == "google")
-            {
-              if (source.StartsWith("models/", StringComparison.Ordinal)) source = source["models/".Length..];
-              if (target.StartsWith("models/", StringComparison.Ordinal)) target = target["models/".Length..];
-              if (!GeminiModelId().IsMatch(source) || !GeminiModelId().IsMatch(target))
-                throw new InvalidDataException("Gemini 模型映射必须使用模型 ID。");
-            }
-            if (string.IsNullOrWhiteSpace(source) || source != source.Trim() || !modelMap.TryAdd(source, target))
-              throw new InvalidDataException("模型映射包含空白或重复的模型 ID。");
-          }
+          if (model.StartsWith("models/", StringComparison.Ordinal)) model = model["models/".Length..];
+          if (upstreamModel.StartsWith("models/", StringComparison.Ordinal)) upstreamModel = upstreamModel["models/".Length..];
+          if (!GeminiModelId().IsMatch(model) || !GeminiModelId().IsMatch(upstreamModel))
+            throw new InvalidDataException("Gemini 模型映射必须使用模型 ID。");
         }
 
-        channels.Add(id, new GatewayChannel(id, provider, mode, uri, auth, keyEnv, modelMap, profile.Clone()));
+        channels.Add(id, new GatewayChannel(id, provider, mode, uri, auth, apiKey, model,
+          string.IsNullOrEmpty(upstreamModel) || upstreamModel == model ? null : upstreamModel, profile.Clone()));
         if (profile.TryGetProperty("isDefault", out var isDefault) && isDefault.GetBoolean())
         {
           if (defaultChannelId is not null) throw new InvalidDataException("只能指定一个启用的默认渠道。");
@@ -135,7 +118,8 @@ internal sealed partial class GatewayConfig(ILogger<GatewayConfig> logger)
       return new GatewaySnapshot(channels, defaultChannelId, agentAvailable ? agent.Clone() : null);
     }
     catch (Exception err) when (err is IOException or UnauthorizedAccessException or JsonException
-      or InvalidOperationException or KeyNotFoundException or InvalidDataException)
+      or InvalidOperationException or KeyNotFoundException or InvalidDataException or ArgumentException
+      or System.Data.Common.DbException or TimeoutException)
     {
       logger.LogWarning("网关配置读取或校验失败（{Reason}）", err is InvalidDataException ? err.Message : err.GetType().Name);
       return null;
@@ -163,9 +147,6 @@ internal sealed partial class GatewayConfig(ILogger<GatewayConfig> logger)
   [GeneratedRegex(@"\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}\z")]
   private static partial Regex ChannelId();
 
-  [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*\z")]
-  private static partial Regex EnvironmentName();
-
   [GeneratedRegex(@"\A[A-Za-z0-9._-]+\z")]
   private static partial Regex GeminiModelId();
 }
@@ -174,5 +155,5 @@ internal sealed record GatewaySnapshot(
   Dictionary<string, GatewayChannel> Channels, string? DefaultChannelId, JsonElement? Agent);
 
 internal sealed record GatewayChannel(
-  string Id, string Provider, string Mode, Uri BaseUri, string Auth, string KeyEnv,
-  IReadOnlyDictionary<string, string> ModelMap, JsonElement Profile);
+  string Id, string Provider, string Mode, Uri BaseUri, string Auth, string? ApiKey,
+  string Model, string? UpstreamModel, JsonElement Profile);

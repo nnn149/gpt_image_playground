@@ -11,3 +11,4 @@ server/obj
 **/.env.*
 **/*.env
 dev-proxy.config.json
+**/appsettings.json

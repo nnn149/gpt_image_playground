@@ -30,7 +30,7 @@ export default defineConfig(async (env) => {
       host: '127.0.0.1',
       proxy: { '^/api/(gateway|channels)/': 'http://127.0.0.1:8080' },
       fs: {
-        deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/deploy/nnn/**', '**/server/*/**', '**/server/!(gatewayPreset.ts)'],
+        deny: ['**/server/*/**', '**/server/!(gatewayPreset.ts)'],
       },
     },
   }))

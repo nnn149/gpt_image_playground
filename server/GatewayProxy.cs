@@ -19,7 +19,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
   internal async Task ForwardAsync(HttpContext context, string id, string? path)
   {
     var ct = context.RequestAborted;
-    var snapshot = await config.ReadAsync(ct);
+    var snapshot = await config.ReadAsync(id, ct);
     if (snapshot is null)
     {
       await Results.Text("网关配置不可用", statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
@@ -40,7 +40,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
       return;
     }
 
-    var key = Environment.GetEnvironmentVariable(channel.KeyEnv);
+    var key = channel.ApiKey;
     if (string.IsNullOrWhiteSpace(key) || key.Contains('\r') || key.Contains('\n'))
     {
       await Results.Text("该渠道的凭据不可用", statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
@@ -55,11 +55,11 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
       bodySize.MaxRequestBodySize = MaxRequestBodySize;
 
-    if (channel.Provider == "google" && HttpMethods.IsPost(request.Method) && channel.ModelMap.Count > 0)
+    if (channel.Provider == "google" && HttpMethods.IsPost(request.Method) && channel.UpstreamModel is not null)
     {
       var action = path.IndexOf(':');
       var model = path["models/".Length..action];
-      if (channel.ModelMap.TryGetValue(model, out var mapped)) path = "models/" + mapped + path[action..];
+      if (model == channel.Model) path = "models/" + channel.UpstreamModel + path[action..];
     }
     var upstreamUrl = new Uri(channel.BaseUri.AbsoluteUri.TrimEnd('/') + "/" + path + request.QueryString);
     using var outbound = new HttpRequestMessage(new HttpMethod(request.Method), upstreamUrl);
@@ -67,8 +67,8 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     {
       try
       {
-        if (channel.Provider != "google" && HttpMethods.IsPost(request.Method) && channel.ModelMap.Count > 0)
-          outbound.Content = await RewriteModelAsync(request, channel.ModelMap, ct);
+        if (channel.Provider != "google" && HttpMethods.IsPost(request.Method) && channel.UpstreamModel is not null)
+          outbound.Content = await RewriteModelAsync(request, channel.Model, channel.UpstreamModel, ct);
       }
       catch (BadHttpRequestException err)
       {
@@ -106,6 +106,13 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     try
     {
       using var upstream = await client.SendAsync(outbound, HttpCompletionOption.ResponseHeadersRead, ct);
+      if (upstream.Content.Headers.ContentType?.MediaType?.Equals("text/html", StringComparison.OrdinalIgnoreCase) == true)
+      {
+        logger.LogWarning("渠道 {ChannelId} 的上游返回 HTML（HTTP {StatusCode}）", id, (int)upstream.StatusCode);
+        await Results.Text("上游返回了网页，请检查渠道的 BaseUrl 和 API 版本路径",
+          statusCode: upstream.IsSuccessStatusCode ? StatusCodes.Status502BadGateway : (int)upstream.StatusCode).ExecuteAsync(context);
+        return;
+      }
       var response = context.Response;
       response.StatusCode = (int)upstream.StatusCode;
       excluded = ExcludedHeaders(upstream.Headers.Connection);
@@ -159,7 +166,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
   }
 
   private static async Task<HttpContent?> RewriteModelAsync(
-    HttpRequest request, IReadOnlyDictionary<string, string> mapping, CancellationToken ct)
+    HttpRequest request, string source, string target, CancellationToken ct)
   {
     if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type)) return null;
 
@@ -176,8 +183,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
       void MapModel(JsonElement obj)
       {
         if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty("model", out var model)
-            || model.ValueKind != JsonValueKind.String || model.GetString() is not { } source
-            || !mapping.TryGetValue(source, out var target) || target == source) return;
+            || model.ValueKind != JsonValueKind.String || !model.ValueEquals(source)) return;
 
         var raw = JsonMarshal.GetRawUtf8Value(model);
         if (!bytes.Span.Overlaps(raw, out var offset)) throw new InvalidDataException();
@@ -219,7 +225,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
       .ReadFormAsync(ct);
     request.Body.Position = 0;
     if (!form.Any(field => field.Key is "model" or "svg[model]"
-        && field.Value.Any(value => value is not null && mapping.TryGetValue(value, out var mapped) && mapped != value)))
+        && field.Value.Contains(source)))
       return null;
 
     var multipart = new MultipartFormDataContent();
@@ -230,7 +236,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
         foreach (var value in field.Value)
         {
           var text = value ?? "";
-          if (field.Key is "model" or "svg[model]" && mapping.TryGetValue(text, out var mapped)) text = mapped;
+          if (field.Key is "model" or "svg[model]" && text == source) text = target;
           multipart.Add(new StringContent(text), field.Key);
         }
       }
