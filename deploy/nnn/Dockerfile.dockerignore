@@ -1,0 +1,13 @@
+.git
+node_modules
+dist
+src-tauri/target
+src-tauri/dev-data
+src-tauri/dev-downloads
+server/artifacts
+server/bin
+server/obj
+**/.env
+**/.env.*
+**/*.env
+dev-proxy.config.json

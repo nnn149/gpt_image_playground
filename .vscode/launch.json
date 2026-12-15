@@ -1,0 +1,77 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "调试后端（ASP.NET Core）",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "构建后端",
+      "program": "${workspaceFolder}/server/bin/Debug/net11.0/Playground.Server.dll",
+      "cwd": "${workspaceFolder}/server",
+      "args": ["--urls", "http://127.0.0.1:8080"],
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "PLAYGROUND_GATEWAY_CONFIG_PATH": "${workspaceFolder}/server/appsettings.json"
+      },
+      "console": "internalConsole"
+    },
+    {
+      "name": "调试前端（Vite + Chrome）",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--host", "127.0.0.1", "--port", "5174", "--strictPort"],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "NO_COLOR": "1"
+      },
+      "console": "internalConsole",
+      "outputCapture": "std",
+      "serverReadyAction": {
+        "action": "debugWithChrome",
+        "pattern": "\\bLocal:\\s+(http://127\\.0\\.0\\.1:5174/)",
+        "webRoot": "${workspaceFolder}",
+        "killOnServerStop": true
+      }
+    },
+    {
+      "name": "联调前端（Vite + Chrome）",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--config", "server/vite.config.ts", "--port", "5174", "--strictPort"],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "NO_COLOR": "1"
+      },
+      "console": "internalConsole",
+      "outputCapture": "std",
+      "serverReadyAction": {
+        "action": "debugWithChrome",
+        "pattern": "\\bLocal:\\s+(http://127\\.0\\.0\\.1:5174/)",
+        "webRoot": "${workspaceFolder}",
+        "killOnServerStop": true
+      }
+    },
+    {
+      "name": "调试前后端",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "构建后端",
+      "program": "${workspaceFolder}/server/bin/Debug/net11.0/Playground.Server.dll",
+      "cwd": "${workspaceFolder}/server",
+      "args": ["--urls", "http://127.0.0.1:8080"],
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "PLAYGROUND_GATEWAY_CONFIG_PATH": "${workspaceFolder}/server/appsettings.json"
+      },
+      "console": "internalConsole",
+      "serverReadyAction": {
+        "action": "startDebugging",
+        "pattern": "Now listening on: (http://127\\.0\\.0\\.1:8080)",
+        "name": "联调前端（Vite + Chrome）",
+        "killOnServerStop": true
+      }
+    }
+  ]
+}

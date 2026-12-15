@@ -1,0 +1,318 @@
+using System.Buffers;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http.Features;
+
+internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig config, ILogger<GatewayProxy> logger)
+{
+  private const long MaxRequestBodySize = 600L * 1024 * 1024;
+
+  private static readonly string[] HopByHopHeaders =
+  [
+    "Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Proxy-Connection",
+    "TE", "Trailer", "Transfer-Encoding", "Upgrade"
+  ];
+
+  internal async Task ForwardAsync(HttpContext context, string id, string? path)
+  {
+    var ct = context.RequestAborted;
+    var snapshot = await config.ReadAsync(ct);
+    if (snapshot is null)
+    {
+      await Results.Text("网关配置不可用", statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
+      return;
+    }
+
+    var request = context.Request;
+    if (!snapshot.Channels.TryGetValue(id, out var channel) || path is null || !IsAllowed(channel, request.Method, path))
+    {
+      context.Response.StatusCode = StatusCodes.Status404NotFound;
+      return;
+    }
+
+    // 浏览器跨站表单也能提交 multipart，不允许借用网关凭据。
+    if (request.Headers["Sec-Fetch-Site"].ToString() is "cross-site" or "same-site")
+    {
+      context.Response.StatusCode = StatusCodes.Status403Forbidden;
+      return;
+    }
+
+    var key = Environment.GetEnvironmentVariable(channel.KeyEnv);
+    if (string.IsNullOrWhiteSpace(key) || key.Contains('\r') || key.Contains('\n'))
+    {
+      await Results.Text("该渠道的凭据不可用", statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
+      return;
+    }
+
+    if (request.ContentLength > MaxRequestBodySize)
+    {
+      context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+      return;
+    }
+    if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
+      bodySize.MaxRequestBodySize = MaxRequestBodySize;
+
+    if (channel.Provider == "google" && HttpMethods.IsPost(request.Method) && channel.ModelMap.Count > 0)
+    {
+      var action = path.IndexOf(':');
+      var model = path["models/".Length..action];
+      if (channel.ModelMap.TryGetValue(model, out var mapped)) path = "models/" + mapped + path[action..];
+    }
+    var upstreamUrl = new Uri(channel.BaseUri.AbsoluteUri.TrimEnd('/') + "/" + path + request.QueryString);
+    using var outbound = new HttpRequestMessage(new HttpMethod(request.Method), upstreamUrl);
+    if (context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
+    {
+      try
+      {
+        if (channel.Provider != "google" && HttpMethods.IsPost(request.Method) && channel.ModelMap.Count > 0)
+          outbound.Content = await RewriteModelAsync(request, channel.ModelMap, ct);
+      }
+      catch (BadHttpRequestException err)
+      {
+        context.Response.StatusCode = err.StatusCode;
+        return;
+      }
+      catch (Exception err) when (err is JsonException or InvalidDataException or FormatException)
+      {
+        await Results.Text("无法读取请求中的模型字段", statusCode: StatusCodes.Status400BadRequest).ExecuteAsync(context);
+        return;
+      }
+      if (outbound.Content is null)
+      {
+        outbound.Content = new StreamContent(request.Body);
+        outbound.Content.Headers.ContentLength = request.ContentLength;
+      }
+    }
+
+    var excluded = ExcludedHeaders(request.Headers.Connection);
+    excluded.UnionWith(["Host", "Content-Length", "Cookie", "Authorization", "X-Goog-Api-Key", "X-Api-Key",
+      "Origin", "Referer", "Forwarded", "X-Real-IP"]);
+    foreach (var header in request.Headers)
+    {
+      if (excluded.Contains(header.Key) || header.Key.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)) continue;
+      if (header.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)
+          && outbound.Content?.Headers.ContentType is not null) continue;
+      if (!outbound.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray()))
+        outbound.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+    }
+    if (channel.Auth == "bearer")
+      outbound.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Trim());
+    else
+      outbound.Headers.TryAddWithoutValidation("x-goog-api-key", key.Trim());
+
+    try
+    {
+      using var upstream = await client.SendAsync(outbound, HttpCompletionOption.ResponseHeadersRead, ct);
+      var response = context.Response;
+      response.StatusCode = (int)upstream.StatusCode;
+      excluded = ExcludedHeaders(upstream.Headers.Connection);
+      excluded.UnionWith(["Set-Cookie", "Location", "Alt-Svc", "Strict-Transport-Security",
+        "Authorization", "X-Goog-Api-Key", "X-Api-Key", "Clear-Site-Data"]);
+      foreach (var header in upstream.Headers.Concat(upstream.Content.Headers))
+      {
+        if (!excluded.Contains(header.Key) && !header.Key.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase))
+          response.Headers[header.Key] = header.Value.ToArray();
+      }
+
+      await using var body = await upstream.Content.ReadAsStreamAsync(ct);
+      if (upstream.Content.Headers.ContentType?.MediaType?.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase) == true)
+      {
+        // 首段和后续事件及时下发，避免预览等待缓冲区填满。
+        context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+        await response.StartAsync(ct);
+        var buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
+        try
+        {
+          int read;
+          while ((read = await body.ReadAsync(buffer.AsMemory(), ct)) > 0)
+          {
+            await response.Body.WriteAsync(buffer.AsMemory(0, read), ct);
+            await response.Body.FlushAsync(ct);
+          }
+        }
+        finally
+        {
+          ArrayPool<byte>.Shared.Return(buffer);
+        }
+        return;
+      }
+      await body.CopyToAsync(response.Body, ct);
+    }
+    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+    {
+      return;
+    }
+    catch (Exception err) when (err is HttpRequestException or IOException)
+    {
+      logger.LogWarning("渠道 {ChannelId} 的上游请求失败（{ErrorType}）", id, err.GetType().Name);
+      if (context.Response.HasStarted)
+      {
+        context.Abort();
+        return;
+      }
+      context.Response.Clear();
+      await Results.Text("上游请求失败", statusCode: StatusCodes.Status502BadGateway).ExecuteAsync(context);
+    }
+  }
+
+  private static async Task<HttpContent?> RewriteModelAsync(
+    HttpRequest request, IReadOnlyDictionary<string, string> mapping, CancellationToken ct)
+  {
+    if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type)) return null;
+
+    if (type.MediaType?.Equals("application/json", StringComparison.OrdinalIgnoreCase) == true)
+    {
+      // 只替换命中的模型字节，保留提示词、历史消息和大图的原始 JSON。
+      using var body = new MemoryStream((int)Math.Min(request.ContentLength ?? 0, 1024 * 1024));
+      await request.Body.CopyToAsync(body, ct);
+      ReadOnlyMemory<byte> bytes = body.GetBuffer().AsMemory(0, (int)body.Length);
+      using var json = JsonDocument.Parse(bytes);
+      var root = json.RootElement;
+      var edits = new List<(int Start, int End, byte[] Value)>();
+
+      void MapModel(JsonElement obj)
+      {
+        if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty("model", out var model)
+            || model.ValueKind != JsonValueKind.String || model.GetString() is not { } source
+            || !mapping.TryGetValue(source, out var target) || target == source) return;
+
+        var raw = JsonMarshal.GetRawUtf8Value(model);
+        if (!bytes.Span.Overlaps(raw, out var offset)) throw new InvalidDataException();
+        edits.Add((offset, offset + raw.Length, JsonSerializer.SerializeToUtf8Bytes(target, AppJsonSerializerContext.Default.String)));
+      }
+
+      if (root.ValueKind == JsonValueKind.Object)
+      {
+        MapModel(root);
+        if (root.TryGetProperty("svg", out var svg)) MapModel(svg);
+        if (root.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array)
+        {
+          foreach (var tool in tools.EnumerateArray())
+          {
+            if (tool.ValueKind != JsonValueKind.Object || !tool.TryGetProperty("type", out var kind)
+                || kind.ValueKind != JsonValueKind.String || !kind.ValueEquals("image_generation")) continue;
+            MapModel(tool);
+            if (tool.TryGetProperty("svg", out var toolSvg)) MapModel(toolSvg);
+          }
+        }
+      }
+
+      if (edits.Count == 0) return new ReadOnlyMemoryContent(bytes);
+      var parts = new List<ReadOnlyMemory<byte>>();
+      var start = 0;
+      foreach (var edit in edits.OrderBy(edit => edit.Start))
+      {
+        parts.Add(bytes[start..edit.Start]);
+        parts.Add(edit.Value);
+        start = edit.End;
+      }
+      parts.Add(bytes[start..]);
+      return new JsonPartsContent(parts);
+    }
+
+    if (type.MediaType?.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase) != true) return null;
+    request.EnableBuffering();
+    var form = await new FormFeature(request, new FormOptions { MultipartBodyLengthLimit = MaxRequestBodySize })
+      .ReadFormAsync(ct);
+    request.Body.Position = 0;
+    if (!form.Any(field => field.Key is "model" or "svg[model]"
+        && field.Value.Any(value => value is not null && mapping.TryGetValue(value, out var mapped) && mapped != value)))
+      return null;
+
+    var multipart = new MultipartFormDataContent();
+    try
+    {
+      foreach (var field in form)
+      {
+        foreach (var value in field.Value)
+        {
+          var text = value ?? "";
+          if (field.Key is "model" or "svg[model]" && mapping.TryGetValue(text, out var mapped)) text = mapped;
+          multipart.Add(new StringContent(text), field.Key);
+        }
+      }
+      foreach (var file in form.Files)
+      {
+        var content = new FormFileContent(file);
+        multipart.Add(content, file.Name, file.FileName);
+        if (!string.IsNullOrEmpty(file.ContentType))
+          content.Headers.TryAddWithoutValidation("Content-Type", file.ContentType);
+      }
+      return multipart;
+    }
+    catch
+    {
+      multipart.Dispose();
+      throw;
+    }
+  }
+
+  private static bool IsAllowed(GatewayChannel channel, string method, string path)
+  {
+    if (HttpMethods.IsGet(method))
+      return path == "models" || (channel.Provider != "google" && channel.Mode == "images" && TaskPath().IsMatch(path));
+    if (!HttpMethods.IsPost(method)) return false;
+
+    return channel.Provider switch
+    {
+      "google" => GeminiPath().IsMatch(path),
+      "bytedance" => path == "images/generations",
+      "openai" when channel.Mode == "responses" => path == "responses",
+      "openai" => path is "images/generations" or "images/edits",
+      _ => false
+    };
+  }
+
+  private static HashSet<string> ExcludedHeaders(IEnumerable<string?> connection)
+  {
+    var excluded = new HashSet<string>(HopByHopHeaders, StringComparer.OrdinalIgnoreCase);
+    foreach (var value in connection)
+    {
+      if (value is not null) excluded.UnionWith(value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+    }
+    return excluded;
+  }
+
+  // 分段发送，避免为含 base64 图片的请求再分配整份缓冲区。
+  private sealed class JsonPartsContent(List<ReadOnlyMemory<byte>> parts) : HttpContent
+  {
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+      SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken ct)
+    {
+      foreach (var part in parts) await stream.WriteAsync(part, ct);
+    }
+
+    protected override bool TryComputeLength(out long length)
+    {
+      length = parts.Sum(part => (long)part.Length);
+      return true;
+    }
+  }
+
+  // 文件可能共享请求缓冲流，序列化单个部分时再定位到文件内容。
+  private sealed class FormFileContent(IFormFile file) : HttpContent
+  {
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+      file.CopyToAsync(stream);
+
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken) =>
+      file.CopyToAsync(stream, cancellationToken);
+
+    protected override bool TryComputeLength(out long length)
+    {
+      length = file.Length;
+      return true;
+    }
+  }
+
+  [GeneratedRegex(@"\Atasks/[A-Za-z0-9_-][A-Za-z0-9._-]*\z")]
+  private static partial Regex TaskPath();
+
+  [GeneratedRegex(@"\Amodels/[A-Za-z0-9._-]+:(?:generateContent|streamGenerateContent)\z")]
+  private static partial Regex GeminiPath();
+}
