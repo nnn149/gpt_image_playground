@@ -31,6 +31,7 @@ if (Directory.Exists(app.Environment.WebRootPath))
 
 app.MapGet("/healthz", () => TypedResults.Ok(new HealthResponse("ok")));
 app.MapGet("/api/gateway/config", (GatewayConfig config, HttpContext context) => config.GetPresetAsync(context));
+app.MapMethods("/api/gateway/tasks", ["GET", "DELETE"], (GatewayProxy proxy, HttpContext context) => proxy.PollAsync(context));
 app.MapMethods("/api/channels/{id}/{**path}", ["GET", "POST"],
   (GatewayProxy proxy, HttpContext context, string id, string? path) => proxy.ForwardAsync(context, id, path));
 

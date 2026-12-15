@@ -7,6 +7,15 @@ ASP.NET Core 11 Minimal API 使用 Native AOT 发布。应用在同一个 HTTP �
 - 后端从 SQL Server 读取渠道配置和 API Key。前端从后端读取可选渠道，使用现有配置选择器。返回给前端的配置只包含展示和调用所需的字段，例如渠道名称、供应商类型、模型和同源转发地址。上游地址和 API Key 由服务端管理。
 - 前端通过同源 API 调用所选渠道。后端按渠道 ID 找到上游，注入供应商凭据，转发请求和响应，支持图片上传和流式响应。前端复用已有的供应商适配器和图库逻辑。
 
+## 单实例异步转发
+
+网关版前后端一起部署后，生成、编辑和 Agent 请求自动使用异步转发，支持流式预览。上游生成可以超过 60 秒，前端仍受渠道的 `Timeout` 限制。无需修改 Nginx 超时或增加数据库表。
+
+- 前端向渠道提交带 `X-Gateway-Async: 1` 的 POST 请求。网关返回 `202` 和 `X-Gateway-Task` 任务标识。未带异步标记的请求沿用直接转发。
+- 前端携带该标识请求 `GET /api/gateway/tasks`，每次最多等待 20 秒。`X-Gateway-State` 为 `pending` 时继续等待，为 `more` 时读取当前分段，为 `done` 时读取最后一段。取消任务使用同一路径的 DELETE 请求。
+- 任务只保存在进程内存中，取完或取消后释放，连续 2 分钟无人查询自动清理。上游请求最长运行 11 分钟。服务重启会丢失未取完的任务。
+- 最多同时保留 16 个任务，请求体合计预留上限为 600 MiB，超限返回 `429`。每个任务的响应缓冲达到约 2 MiB 时暂停读取上游，待前端取走数据后继续。
+
 ## 渠道配置
 
 在目标 SQL Server 数据库首次执行 [sql/initGateway.sql](sql/initGateway.sql)，创建 `dbo.PlaygroundApiConfig` 并写入四条示例渠道。已有此表时无需重复执行。网关账号只需该表的 SELECT 权限。密钥以明文保存，请限制表和备份的访问权限。
@@ -24,7 +33,7 @@ ASP.NET Core 11 Minimal API 使用 Native AOT 发布。应用在同一个 HTTP �
 每行配置一个模型。使用前填写 `ApiKey`，核对 `BaseUrl` 和 `UpstreamModel` 中的示例值。配置相同的上游可用不同的 `Id` 增加模型。[前端预置配置](../README.md#preset-config)
 
 - `GET /api/gateway/config` 返回公开的渠道信息。前端启动时用现有预置逻辑合并配置，并通过同源的 `/api/channels/<id>/` 调用上游。
-- 网关每次请求读取数据库。保存修改后刷新页面即可查看最新渠道。配置不可用时接口返回 `503`，前端保留上一次加载成功的配置。
+- 网关在加载配置和提交渠道请求时读取数据库。保存修改后刷新页面即可查看最新渠道。配置不可用时接口返回 `503`，前端保留上一次加载成功的配置。
 - 网关版启用 `VITE_SHOW_PRESET_CONFIG_ONLY`、`VITE_LOCK_PRESET_CONFIG_PARAMS` 和 `VITE_PREVENT_PRESET_CONFIG_DELETION`。加载到至少一条预置后，用户只能选择预置渠道和模型，不能新增、复制、删除渠道或编辑预置参数。API Key 输入框仍可编辑，网关始终使用服务端凭据。
 
 ### 字段说明
@@ -85,21 +94,43 @@ npm run dev -- --config server/vite.config.ts --port 5174 --strictPort
 
 ## 同步上游
 
-网关联调、本机发布和 Docker 使用 [server/vite.config.ts](vite.config.ts)。它加载根目录的 Vite 配置，通过模块别名让上游的预置加载入口使用 [gatewayPreset.ts](gatewayPreset.ts)。页面启动时请求同源配置，继续使用上游导入器和预置合并逻辑。网关模式忽略 `VITE_DEFAULT_API_URL`。设置环境变量 `VITE_GATEWAY_PRESETS=false` 可恢复上游构建时预置。
+网关联调、本机发布和 Docker 使用 [server/vite.config.ts](vite.config.ts)。它加载根目录的 Vite 配置，通过模块别名接入 [网关预置](gatewayPreset.ts) 和 [异步请求](gatewayFetch.ts)。页面启动时请求同源配置，继续使用上游导入器和预置合并逻辑。网关模式忽略 `VITE_DEFAULT_API_URL`。设置环境变量 `VITE_GATEWAY_PRESETS=false` 可恢复上游构建时预置。
 
-合并 `main` 后，在仓库根目录运行以下命令。若上游移动了预置加载入口，网关构建会报错。请检查 `src/App.tsx` 对 `customProviderConfigUrl` 的导入路径并调整服务端 Vite 别名。
+### 合并后检查
+
+合并上游 `main` 后，优先在 `server/` 内适配网关。浏览器提交请求时，[gatewayFetch.ts](gatewayFetch.ts) 调用 [上游 apiFetch](../src/lib/platform.ts)，并重新导出该模块的其他接口。上游函数内部的改动会随合并生效，无需复制实现。查询和取消任务直接使用浏览器 `fetch`。
+
+| 上游变更 | 检查与处理 |
+|---|---|
+| 预置加载入口或配置格式变化 | 核对 [App.tsx](../src/App.tsx) 对 `./lib/customProviderConfigUrl` 的导入，按需更新 Vite 别名和 [gatewayPreset.ts](gatewayPreset.ts) 的配置转换。 |
+| `apiFetch` 移动或签名变化 | 核对供应商的 `../lib/platform` 和 Agent 的 `./platform` 导入。同步调整别名及包装函数的参数、返回值和取消信号。包装层自身导入原模块的路径应避开别名，防止循环引用。 |
+| 新增供应商、接口或改用原生 `fetch`、SDK | 逐个确认耗时请求经过网关包装层。当前仅接管同源 `/api/channels/` 下的 POST 请求。接口路径变化时同步核对 [GatewayProxy.cs](GatewayProxy.cs) 的 `IsAllowed` 和模型映射。 |
+| 超时、重试或流式解析变化 | 检查长任务是否被提前中止，轮询是否会重复提交生成请求，以及 SSE 预览和取消是否正常。 |
+
+### 验证网关
+
+在仓库根目录运行以下命令。确保未设置 `VITE_GATEWAY_PRESETS=false` 或 `TAURI_ENV_PLATFORM`，以启用网关版构建。
 
 ```sh
 npm run build -- --config server/vite.config.ts
 npm test
 ```
 
-在仓库根目录执行以下命令，使用本机模拟上游验证网关，使用 Debug 版隔离测试数据，无需数据库和真实 Key。
+以下命令通过 Debug 版后端和本机模拟上游验证转发逻辑，无需数据库和真实 Key。
 
 ```sh
 (cd server && dotnet build)
 node server/scripts/checkGateway.mjs
 ```
+
+运行 `node server/scripts/checkGateway.mjs --slow` 可额外验证上游静默 65 秒后的结果和闲置任务清理，约需 2 分钟。
+
+**构建检查只能确认两个网关模块已打包，个别调用仍可能绕过别名。** 请求入口变化时，按[本地开发](#本地开发)启动网关版，在浏览器开发者工具的「网络」面板逐项验证受影响的生成、编辑和 Agent 请求。
+
+1. 刷新页面，确认 `GET /api/gateway/config` 成功且渠道列表正确。
+2. 确认渠道 POST 带有 `X-Gateway-Async: 1`，并收到 `202` 和 `X-Gateway-Task`。
+3. 确认后续通过 `GET /api/gateway/tasks` 查询同一任务。上游静默时，每轮等待约 20 秒，等待期间不重复提交同一 POST。
+4. 对流式请求检查预览和最终结果。生成中途取消时，应看到 `DELETE /api/gateway/tasks`，随后停止轮询。
 
 ## 本机原生发布
 

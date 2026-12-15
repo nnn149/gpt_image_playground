@@ -15,6 +15,19 @@ let stream
 const mock = createServer(async (req, res) => {
   const body = await Array.fromAsync(req)
   requests.push({ url: req.url, headers: req.headers, body: Buffer.concat(body) })
+  if (req.url.endsWith('?slow')) {
+    setTimeout(() => res.end('slow result'), 65000).unref()
+    return
+  }
+  if (req.url.endsWith('?large')) {
+    res.end(Buffer.alloc(6 * 1024 * 1024, 97))
+    return
+  }
+  if (req.url.endsWith('?error')) {
+    res.writeHead(429, { 'Retry-After': '2', 'X-Gateway-State': 'pending' })
+    res.end('busy')
+    return
+  }
   if (req.url === '/images/generations') {
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
     res.end('<!doctype html><html>home</html>')
@@ -128,6 +141,99 @@ try {
   assert.deepEqual(await Promise.all(parsed.getAll('image[]').map((file) => file.text())), ['a', 'b'])
   assert.equal(await parsed.get('mask').text(), 'mask')
 
+  const submit = async (path, body = '{}') => {
+    const response = await fetch(base + path, {
+      method: 'POST', body, headers: { ...(body instanceof FormData ? {} : headers), 'X-Gateway-Async': '1' },
+      signal: AbortSignal.timeout(5000),
+    })
+    assert.equal(response.status, 202)
+    const id = response.headers.get('x-gateway-task')
+    assert.match(id, /^[a-f0-9]{32}$/)
+    return id
+  }
+  const poll = (id, method = 'GET') => fetch(origin + '/api/gateway/tasks', {
+    method, headers: { 'X-Gateway-Task': id }, signal: AbortSignal.timeout(25000),
+  })
+  if (process.argv.includes('--slow')) {
+    const start = Date.now()
+    const idle = await submit('text/responses')
+    const id = await submit('text/responses?slow')
+    let pending = 0
+    for (;;) {
+      const response = await poll(id)
+      if (response.headers.get('x-gateway-state') !== 'pending') {
+        assert.equal(await response.text(), 'slow result')
+        break
+      }
+      assert.equal(response.status, 202)
+      pending++
+    }
+    assert.ok(pending >= 3)
+    console.log('慢请求通过，耗时', Date.now() - start, 'ms，等待轮次', pending)
+    await new Promise((resolve) => setTimeout(resolve, 122000 - (Date.now() - start)))
+    assert.equal((await poll(idle)).status, 404)
+    console.log('闲置任务已清理')
+  }
+  const edit = await submit('image/images/edits', form)
+  const edited = await poll(edit)
+  assert.equal(await edited.text(), 'result')
+  assert.equal(edited.headers.get('set-cookie'), null)
+  assert.equal(edited.headers.get('x-goog-api-key'), null)
+  assert.equal(edited.headers.get('cache-control'), 'no-store')
+  const uploadTask = requests.at(-1)
+  assert.equal(uploadTask.headers['x-gateway-async'], undefined)
+  const editedForm = await new Response(uploadTask.body, { headers: uploadTask.headers }).formData()
+  assert.equal(editedForm.get('model'), 'upstream-id')
+  assert.equal(await editedForm.get('mask').text(), 'mask')
+  assert.equal((await poll(edit)).status, 404)
+
+  const failed = await poll(await submit('text/responses?error'))
+  assert.equal(failed.status, 429)
+  assert.equal(failed.headers.get('retry-after'), '2')
+  assert.equal(failed.headers.get('x-gateway-state'), 'done')
+  assert.equal(await failed.text(), 'busy')
+
+  const large = await submit('image/images/generations?large', body)
+  const chunks = []
+  for (;;) {
+    const part = await poll(large)
+    chunks.push(Buffer.from(await part.arrayBuffer()))
+    if (part.headers.get('x-gateway-state') === 'done') break
+    assert.equal(part.headers.get('x-gateway-state'), 'more')
+  }
+  assert.ok(chunks.length > 1)
+  assert.ok(Buffer.concat(chunks).equals(Buffer.alloc(6 * 1024 * 1024, 97)))
+  assert.equal(requests.at(-1).body.toString(), body.replace('"front"', '"upstream-id"'))
+
+  const streamPath = 'google/models/front:streamGenerateContent?alt=sse'
+  const streaming = await submit(streamPath)
+  const first = await poll(streaming)
+  assert.equal(first.headers.get('x-gateway-state'), 'more')
+  assert.equal(await first.text(), 'data: first\n\n')
+  stream.end('data: last\n\n')
+  const last = await poll(streaming)
+  assert.equal(last.headers.get('x-gateway-state'), 'done')
+  assert.equal(await last.text(), 'data: last\n\n')
+
+  const cancelled = await submit(streamPath)
+  await (await poll(cancelled)).text()
+  const closed = once(stream, 'close', { signal: AbortSignal.timeout(5000) })
+  assert.equal((await poll(cancelled, 'DELETE')).status, 204)
+  await closed
+  assert.equal((await poll(cancelled)).status, 404)
+
+  const badRequest = await fetch(base + 'ark/images/generations', {
+    method: 'POST', headers: { ...headers, 'X-Gateway-Async': '1' }, body: '{',
+  })
+  assert.equal(badRequest.status, 400)
+  const jobs = await Promise.all(Array.from({ length: 16 }, () => submit('text/responses')))
+  const busy = await fetch(base + 'text/responses', {
+    method: 'POST', headers: { ...headers, 'X-Gateway-Async': '1' }, body: '{}',
+  })
+  assert.equal(busy.status, 429)
+  for (const id of jobs) assert.equal(await (await poll(id)).text(), 'result')
+  assert.equal(await (await poll(await submit('text/responses'))).text(), 'result')
+
   const error = await fetch(base + 'image/tasks/task-1')
   assert.equal(error.status, 429)
   assert.equal(error.headers.get('retry-after'), '2')
@@ -160,7 +266,7 @@ try {
   save()
   assert.equal((await fetch(config)).status, 503)
   assert.equal(requests.length, count)
-  console.log('网关配置、热更新、鉴权、模型映射、表单、SSE 和错误处理验证通过')
+  console.log('网关配置、热更新、鉴权、模型映射、表单、SSE、异步任务、并发限制和错误处理验证通过')
 } finally {
   child.kill()
   mock.closeAllConnections()

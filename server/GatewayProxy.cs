@@ -55,6 +55,60 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
       bodySize.MaxRequestBodySize = MaxRequestBodySize;
 
+    var queued = HttpMethods.IsPost(request.Method) && request.Headers["X-Gateway-Async"] == "1";
+    var reserved = request.ContentLength ?? MaxRequestBodySize;
+    if (queued && !TryReserve(reserved))
+    {
+      await Results.Text("网关任务已满，请稍后重试", statusCode: StatusCodes.Status429TooManyRequests).ExecuteAsync(context);
+      return;
+    }
+
+    HttpRequestMessage? outbound = null;
+    var started = false;
+    try
+    {
+      if (queued)
+      {
+        // 表单文件和流式请求体会在提交请求结束后继续使用，必须脱离 Kestrel 的请求流。
+        var body = new MemoryStream((int)(request.ContentLength ?? 0));
+        await request.Body.CopyToAsync(body, ct);
+        body.Position = 0;
+        request.Body = body;
+      }
+      outbound = await CreateRequestAsync(request, path, channel, key, queued, ct);
+      if (queued)
+      {
+        ct.ThrowIfCancellationRequested();
+        var taskId = StartTask(outbound, id, reserved);
+        started = true;
+        context.Response.StatusCode = StatusCodes.Status202Accepted;
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers["X-Gateway-Task"] = taskId;
+        return;
+      }
+      await RelayAsync(context, outbound, id, ct);
+    }
+    catch (BadHttpRequestException err)
+    {
+      context.Response.StatusCode = err.StatusCode;
+    }
+    catch (Exception err) when (err is JsonException or InvalidDataException or FormatException)
+    {
+      await Results.Text("无法读取请求中的模型字段", statusCode: StatusCodes.Status400BadRequest).ExecuteAsync(context);
+    }
+    finally
+    {
+      if (!started)
+      {
+        outbound?.Dispose();
+        if (queued) Release(reserved);
+      }
+    }
+  }
+
+  private static async Task<HttpRequestMessage> CreateRequestAsync(HttpRequest request, string path,
+    GatewayChannel channel, string key, bool queued, CancellationToken ct)
+  {
     if (channel.Provider == "google" && HttpMethods.IsPost(request.Method) && channel.UpstreamModel is not null)
     {
       var action = path.IndexOf(':');
@@ -62,24 +116,11 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
       if (model == channel.Model) path = "models/" + channel.UpstreamModel + path[action..];
     }
     var upstreamUrl = new Uri(channel.BaseUri.AbsoluteUri.TrimEnd('/') + "/" + path + request.QueryString);
-    using var outbound = new HttpRequestMessage(new HttpMethod(request.Method), upstreamUrl);
-    if (context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
+    var outbound = new HttpRequestMessage(new HttpMethod(request.Method), upstreamUrl);
+    if (request.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
     {
-      try
-      {
-        if (channel.Provider != "google" && HttpMethods.IsPost(request.Method) && channel.UpstreamModel is not null)
-          outbound.Content = await RewriteModelAsync(request, channel.Model, channel.UpstreamModel, ct);
-      }
-      catch (BadHttpRequestException err)
-      {
-        context.Response.StatusCode = err.StatusCode;
-        return;
-      }
-      catch (Exception err) when (err is JsonException or InvalidDataException or FormatException)
-      {
-        await Results.Text("无法读取请求中的模型字段", statusCode: StatusCodes.Status400BadRequest).ExecuteAsync(context);
-        return;
-      }
+      if (channel.Provider != "google" && HttpMethods.IsPost(request.Method) && channel.UpstreamModel is not null)
+        outbound.Content = await RewriteModelAsync(request, channel.Model, channel.UpstreamModel, ct);
       if (outbound.Content is null)
       {
         outbound.Content = new StreamContent(request.Body);
@@ -90,40 +131,55 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     var excluded = ExcludedHeaders(request.Headers.Connection);
     excluded.UnionWith(["Host", "Content-Length", "Cookie", "Authorization", "X-Goog-Api-Key", "X-Api-Key",
       "Origin", "Referer", "Forwarded", "X-Real-IP"]);
+    if (queued) excluded.Add("Accept-Encoding");
     foreach (var header in request.Headers)
     {
-      if (excluded.Contains(header.Key) || header.Key.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)) continue;
+      if (excluded.Contains(header.Key) || header.Key.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)
+          || header.Key.StartsWith("X-Gateway-", StringComparison.OrdinalIgnoreCase)) continue;
       if (header.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)
           && outbound.Content?.Headers.ContentType is not null) continue;
       if (!outbound.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray()))
         outbound.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
     }
+    if (queued) outbound.Headers.AcceptEncoding.ParseAdd("identity");
     if (channel.Auth == "bearer")
       outbound.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Trim());
     else
       outbound.Headers.TryAddWithoutValidation("x-goog-api-key", key.Trim());
 
+    return outbound;
+  }
+
+  private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage outbound, string id,
+    IHeaderDictionary headers, CancellationToken ct)
+  {
+    var upstream = await client.SendAsync(outbound, HttpCompletionOption.ResponseHeadersRead, ct);
+    if (upstream.Content.Headers.ContentType?.MediaType?.Equals("text/html", StringComparison.OrdinalIgnoreCase) == true)
+    {
+      logger.LogWarning("渠道 {ChannelId} 的上游返回 HTML（HTTP {StatusCode}）", id, (int)upstream.StatusCode);
+      var status = upstream.IsSuccessStatusCode ? HttpStatusCode.BadGateway : upstream.StatusCode;
+      upstream.Dispose();
+      upstream = new HttpResponseMessage(status) { Content = new StringContent("上游返回了网页，请检查渠道的 BaseUrl 和 API 版本路径") };
+    }
+    var excluded = ExcludedHeaders(upstream.Headers.Connection);
+    excluded.UnionWith(["Set-Cookie", "Location", "Alt-Svc", "Strict-Transport-Security",
+      "Authorization", "X-Goog-Api-Key", "X-Api-Key", "Clear-Site-Data"]);
+    foreach (var header in upstream.Headers.Concat(upstream.Content.Headers))
+    {
+      if (!excluded.Contains(header.Key) && !header.Key.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase)
+          && !header.Key.StartsWith("X-Gateway-", StringComparison.OrdinalIgnoreCase))
+        headers[header.Key] = header.Value.ToArray();
+    }
+    return upstream;
+  }
+
+  private async Task RelayAsync(HttpContext context, HttpRequestMessage outbound, string id, CancellationToken ct)
+  {
     try
     {
-      using var upstream = await client.SendAsync(outbound, HttpCompletionOption.ResponseHeadersRead, ct);
-      if (upstream.Content.Headers.ContentType?.MediaType?.Equals("text/html", StringComparison.OrdinalIgnoreCase) == true)
-      {
-        logger.LogWarning("渠道 {ChannelId} 的上游返回 HTML（HTTP {StatusCode}）", id, (int)upstream.StatusCode);
-        await Results.Text("上游返回了网页，请检查渠道的 BaseUrl 和 API 版本路径",
-          statusCode: upstream.IsSuccessStatusCode ? StatusCodes.Status502BadGateway : (int)upstream.StatusCode).ExecuteAsync(context);
-        return;
-      }
       var response = context.Response;
+      using var upstream = await SendAsync(outbound, id, response.Headers, ct);
       response.StatusCode = (int)upstream.StatusCode;
-      excluded = ExcludedHeaders(upstream.Headers.Connection);
-      excluded.UnionWith(["Set-Cookie", "Location", "Alt-Svc", "Strict-Transport-Security",
-        "Authorization", "X-Goog-Api-Key", "X-Api-Key", "Clear-Site-Data"]);
-      foreach (var header in upstream.Headers.Concat(upstream.Content.Headers))
-      {
-        if (!excluded.Contains(header.Key) && !header.Key.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase))
-          response.Headers[header.Key] = header.Value.ToArray();
-      }
-
       await using var body = await upstream.Content.ReadAsStreamAsync(ct);
       if (upstream.Content.Headers.ContentType?.MediaType?.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase) == true)
       {
@@ -173,8 +229,11 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     if (type.MediaType?.Equals("application/json", StringComparison.OrdinalIgnoreCase) == true)
     {
       // 只替换命中的模型字节，保留提示词、历史消息和大图的原始 JSON。
-      using var body = new MemoryStream((int)Math.Min(request.ContentLength ?? 0, 1024 * 1024));
-      await request.Body.CopyToAsync(body, ct);
+      if (request.Body is not MemoryStream body)
+      {
+        body = new MemoryStream((int)Math.Min(request.ContentLength ?? 0, 1024 * 1024));
+        await request.Body.CopyToAsync(body, ct);
+      }
       ReadOnlyMemory<byte> bytes = body.GetBuffer().AsMemory(0, (int)body.Length);
       using var json = JsonDocument.Parse(bytes);
       var root = json.RootElement;

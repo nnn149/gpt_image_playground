@@ -15,12 +15,22 @@ export default defineConfig(async (env) => {
   if (!enabled) return frontend.config
 
   const preset = normalizePath(resolve('server/gatewayPreset.ts'))
+  const gatewayFetch = normalizePath(resolve('server/gatewayFetch.ts'))
   return mergeConfig(frontend.config, defineConfig({
-    resolve: { alias: { './lib/customProviderConfigUrl': preset } },
+    resolve: {
+      alias: {
+        './lib/customProviderConfigUrl': preset,
+        '../lib/platform': gatewayFetch,
+        './platform': gatewayFetch,
+      },
+    },
     plugins: [{
       name: 'gateway-presets',
       apply: 'build',
       generateBundle() {
+        if (!this.getModuleInfo(gatewayFetch)?.isIncluded) {
+          this.error('网关异步请求未接入，请检查 apiFetch 的导入路径')
+        }
         if (!this.getModuleInfo(preset)?.isIncluded) {
           this.error('网关预置未接入，请检查上游的预置加载入口和 server/vite.config.ts')
         }
@@ -30,7 +40,7 @@ export default defineConfig(async (env) => {
       host: '127.0.0.1',
       proxy: { '^/api/(gateway|channels)/': 'http://127.0.0.1:8080' },
       fs: {
-        deny: ['**/server/*/**', '**/server/!(gatewayPreset.ts)'],
+        deny: ['**/server/*/**', '**/server/!(gatewayPreset.ts|gatewayFetch.ts)'],
       },
     },
   }))
