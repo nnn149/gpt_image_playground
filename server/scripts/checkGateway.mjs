@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+import { mockDirectory } from './mockDirectory.mjs'
 
 // 所有渠道只连接本机模拟服务，测试配置与实际部署配置隔离。
 const dir = mkdtempSync(join(tmpdir(), 'gateway-'))
@@ -61,13 +62,15 @@ const profiles = [
   },
 }))
 const agent = { apiConfigMode: 'hybrid', textProfileId: 'text', imageProfileId: 'image' }
-const save = () => writeFileSync(file, JSON.stringify({ profiles, agent }))
+const employees = { alice: 'A', bob: 'A', absent: 'A' }
+const save = () => writeFileSync(file, JSON.stringify({ profiles, agent, employees }))
 save()
 
 const binary = resolve(import.meta.dirname, '../bin/Debug/net11.0/Playground.Server')
+const directory = await mockDirectory(dir)
 const child = spawn(binary, ['--urls', 'http://127.0.0.1:0'], {
   cwd: dir,
-  env: { ...process.env, GatewayTestFixture: file },
+  env: { ...process.env, ...directory.env, GatewayTestFixture: file },
   stdio: ['ignore', 'pipe', 'inherit'],
 })
 try {
@@ -80,6 +83,44 @@ try {
   assert.ok(origin, '后端未启动')
   const config = origin + '/api/gateway/config'
   const base = origin + '/api/channels/'
+  const session = origin + '/api/auth/session'
+  const login = (userName, password = 'test-password') => globalThis.fetch(origin + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password }),
+  })
+  assert.equal((await globalThis.fetch(session)).status, 401)
+  assert.equal((await globalThis.fetch(config)).status, 401)
+  assert.equal((await globalThis.fetch(base + 'image/models')).status, 401)
+  assert.equal((await globalThis.fetch(origin + '/api/gateway/tasks')).status, 401)
+  assert.equal((await login('alice', '')).status, 401)
+  assert.equal((await login('alice*')).status, 401)
+  // 员工不存在、状态不符或视图不可用时，不能将凭据提交给域控。
+  for (const status of [undefined, null, 'D', 'a']) {
+    employees.alice = status
+    save()
+    const denied = await login('alice')
+    assert.equal(denied.status, 401)
+    assert.equal(await denied.text(), status === undefined ? 'accountNotFound' : 'accountInactive')
+    assert.equal(denied.headers.get('set-cookie'), null)
+  }
+  writeFileSync(file, '{}')
+  const unavailable = await login('alice')
+  assert.equal(unavailable.status, 503)
+  assert.equal(unavailable.headers.get('set-cookie'), null)
+  assert.deepEqual(directory.binds, [])
+  employees.alice = 'A'
+  save()
+  assert.equal((await login('alice', 'wrong')).status, 401)
+  assert.deepEqual(directory.binds, ['alice'])
+  assert.equal((await login('absent')).status, 401)
+  assert.deepEqual(directory.binds, ['alice', 'absent'])
+  const signedIn = await login('PORTS\\alice')
+  assert.equal(signedIn.status, 200)
+  assert.equal(await signedIn.text(), 'alice')
+  const cookie = signedIn.headers.get('set-cookie')
+  assert.match(cookie, /httponly/i)
+  assert.match(cookie, /samesite=strict/i)
+  const fetch = (url, init) => globalThis.fetch(url, { ...init, headers: { ...init?.headers, Cookie: cookie.split(';')[0] } })
+  assert.equal(await (await fetch(session)).text(), 'alice')
   const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer client', 'x-goog-api-key': 'client', Cookie: 'user=test' }
   const post = (path, body) => fetch(base + path, { method: 'POST', headers, body, signal: AbortSignal.timeout(5000) })
   const response = await fetch(config)
@@ -175,6 +216,14 @@ try {
     console.log('闲置任务已清理')
   }
   const edit = await submit('image/images/edits', form)
+  const bob = await login('bob@ports.com')
+  assert.equal(bob.status, 200)
+  for (const method of ['GET', 'DELETE']) {
+    const denied = await globalThis.fetch(origin + '/api/gateway/tasks', {
+      method, headers: { 'X-Gateway-Task': edit, Cookie: bob.headers.get('set-cookie').split(';')[0] },
+    })
+    assert.equal(denied.status, 404)
+  }
   const edited = await poll(edit)
   assert.equal(await edited.text(), 'result')
   assert.equal(edited.headers.get('set-cookie'), null)
@@ -266,9 +315,17 @@ try {
   save()
   assert.equal((await fetch(config)).status, 503)
   assert.equal(requests.length, count)
-  console.log('网关配置、热更新、鉴权、模型映射、表单、SSE、异步任务、并发限制和错误处理验证通过')
+  const logout = origin + '/api/auth/logout'
+  assert.equal((await fetch(logout, { method: 'POST' })).status, 403)
+  assert.equal((await fetch(logout, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'cross-site' } })).status, 403)
+  assert.equal((await fetch(session)).status, 200)
+  assert.equal((await fetch(logout, { method: 'POST', headers: { 'Content-Type': 'application/json' } })).status, 204)
+  assert.equal((await fetch(session)).status, 401)
+  assert.equal((await fetch(config)).status, 401)
+  console.log('员工状态预检、域登录、会话撤销、任务隔离、网关配置、热更新、鉴权、模型映射、表单、SSE、异步任务、并发限制和错误处理验证通过')
 } finally {
   child.kill()
+  directory.server.close()
   mock.closeAllConnections()
   mock.close()
   rmSync(dir, { recursive: true, force: true })

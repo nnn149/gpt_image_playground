@@ -8,6 +8,7 @@ var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
 
 builder.Services.ConfigureHttpJsonOptions(options =>
   options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default));
+builder.Services.AddDomainLogin();
 builder.Services.AddSingleton<GatewayDatabase>();
 builder.Services.AddSingleton<GatewayConfig>();
 builder.Services.AddSingleton<GatewayProxy>();
@@ -30,15 +31,17 @@ if (Directory.Exists(app.Environment.WebRootPath))
 }
 
 app.MapGet("/healthz", () => TypedResults.Ok(new HealthResponse("ok")));
-app.MapGet("/api/gateway/config", (GatewayConfig config, HttpContext context) => config.GetPresetAsync(context));
-app.MapMethods("/api/gateway/tasks", ["GET", "DELETE"], (GatewayProxy proxy, HttpContext context) => proxy.PollAsync(context));
-app.MapMethods("/api/channels/{id}/{**path}", ["GET", "POST"],
+var api = app.MapDomainLogin();
+api.MapGet("/gateway/config", (GatewayConfig config, HttpContext context) => config.GetPresetAsync(context));
+api.MapMethods("/gateway/tasks", ["GET", "DELETE"], (GatewayProxy proxy, HttpContext context) => proxy.PollAsync(context));
+api.MapMethods("/channels/{id}/{**path}", ["GET", "POST"],
   (GatewayProxy proxy, HttpContext context, string id, string? path) => proxy.ForwardAsync(context, id, path));
 
 app.Run();
 
 internal sealed record HealthResponse(string Status);
 
+[JsonSerializable(typeof(LoginRequest))]
 [JsonSerializable(typeof(HealthResponse))]
 [JsonSerializable(typeof(string))]
 internal partial class AppJsonSerializerContext : JsonSerializerContext

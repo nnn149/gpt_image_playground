@@ -7,8 +7,9 @@ internal sealed partial class GatewayProxy
   private int taskCount;
   private long reservedBytes;
 
-  private sealed class GatewayTask
+  private sealed class GatewayTask(string owner)
   {
+    public readonly string Owner = owner;
     public readonly CancellationTokenSource Stop = new(IdleTimeout);
     public readonly Pipe Body = new(new PipeOptions(pauseWriterThreshold: 2 * 1024 * 1024, resumeWriterThreshold: 1024 * 1024));
     public readonly HeaderDictionary Headers = new();
@@ -36,10 +37,10 @@ internal sealed partial class GatewayProxy
     }
   }
 
-  private string StartTask(HttpRequestMessage outbound, string channel, long bytes)
+  private string StartTask(HttpRequestMessage outbound, string channel, long bytes, string owner)
   {
     var id = Guid.NewGuid().ToString("N");
-    var task = new GatewayTask();
+    var task = new GatewayTask(owner);
     lock (tasks) tasks.Add(id, task);
     task.Stop.Token.Register(() =>
     {
@@ -82,18 +83,13 @@ internal sealed partial class GatewayProxy
     var request = context.Request;
     var response = context.Response;
     response.Headers.CacheControl = "no-store";
-    if (request.Headers["Sec-Fetch-Site"].ToString() is "cross-site" or "same-site")
-    {
-      response.StatusCode = StatusCodes.Status403Forbidden;
-      return;
-    }
 
     var id = request.Headers["X-Gateway-Task"].ToString();
     var cancel = HttpMethods.IsDelete(request.Method);
     GatewayTask? task;
     lock (tasks)
     {
-      if (!tasks.TryGetValue(id, out task))
+      if (!tasks.TryGetValue(id, out task) || !string.Equals(task.Owner, context.User.Identity!.Name, StringComparison.OrdinalIgnoreCase))
       {
         response.StatusCode = StatusCodes.Status404NotFound;
         return;

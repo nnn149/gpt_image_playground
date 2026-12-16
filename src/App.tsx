@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { initStore, setPresetImportedSettings, syncCloudData, useStore } from './store'
 import { isPresetConfigOnlyEnabled } from './lib/presetConfig'
 import { hasSyncContentSelected, validateSyncConnectionConfig } from './lib/syncConfig'
@@ -18,6 +18,7 @@ import { promptImportLink, useImportLinks } from './hooks/useImportLinks'
 import { useAutoUpdateCheck } from './hooks/useReleaseUpdates'
 import { useSaveLocationPrompt } from './hooks/useSaveLocationPrompt'
 import { usePrivacyModeShortcut } from './hooks/usePrivacyMode'
+import LoginPage from './components/LoginPage'
 import Header from './components/Header'
 import SearchBar from './components/SearchBar'
 import TaskGrid from './components/TaskGrid'
@@ -50,25 +51,13 @@ import { setTauriLogEnabled } from './lib/tauriLog'
 import { getSkillInfo, installSkill } from './lib/tauriSkill'
 import { getTauriStorageLoadError } from './lib/tauriStorage'
 
-let defaultConfigImportStarted = false
-
-export default function App() {
+function WorkspaceEffects({ startupImportDone }: { startupImportDone: boolean }) {
   const language = useLanguage()
-  const appMode = useStore((s) => s.appMode)
-  const filterFavorite = useStore((s) => s.filterFavorite)
-  const activeFavoriteCollectionId = useStore((s) => s.activeFavoriteCollectionId)
   const writeLogFile = useStore((s) => s.settings.writeLogFile)
   const saveLocationMode = useStore((s) => s.settings.saveLocationMode)
   const autoCheckUpdate = useStore((s) => s.settings.autoCheckUpdate)
-  const privacyModeEpoch = useStore((s) => s.privacyModeEpoch)
-  const settingsModalEpoch = useStore((s) => s.settingsModalEpoch)
-  const [startupImportDone, setStartupImportDone] = useState(false)
   useDockerApiUrlMigrationNotice()
-  useAppFonts()
-  useColorMode()
-  useLanguageSetting()
   useGlobalClickSuppression()
-  useCloseConfirm()
   useSaveLocationPrompt()
   useAutoUpdateCheck(autoCheckUpdate)
   usePrivacyModeShortcut()
@@ -169,19 +158,63 @@ export default function App() {
     setSaveToDefaultDir(isTauri && saveLocationMode === 'default')
   }, [saveLocationMode])
 
-  useEffect(() => {
-    if (defaultConfigImportStarted) return
-    defaultConfigImportStarted = true
+  return null
+}
 
+const DOMAIN_LOGIN = import.meta.env.VITE_DOMAIN_LOGIN === 'true'
+
+export default function App() {
+  useAppFonts()
+  useColorMode()
+  useLanguageSetting()
+  useCloseConfirm()
+  const appMode = useStore((s) => s.appMode)
+  const filterFavorite = useStore((s) => s.filterFavorite)
+  const activeFavoriteCollectionId = useStore((s) => s.activeFavoriteCollectionId)
+  const privacyModeEpoch = useStore((s) => s.privacyModeEpoch)
+  const settingsModalEpoch = useStore((s) => s.settingsModalEpoch)
+  const [startupImportDone, setStartupImportDone] = useState(false)
+  const [account, setAccount] = useState<string | null>(null)
+  const loggedIn = !DOMAIN_LOGIN || Boolean(account)
+  const started = useRef(false)
+  const pendingImport = useRef<URLSearchParams | null>(null)
+
+  useEffect(() => {
+    if (!DOMAIN_LOGIN) return
+    let active = true
+    const expired = () => setAccount('')
+    window.addEventListener('gateway-session-expired', expired)
+    void fetch('/api/auth/session', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) })
+      .then(async (response) => {
+        const name = response.ok && response.headers.get('content-type')?.startsWith('text/plain') ? await response.text() : ''
+        if (active) setAccount(name)
+      })
+      .catch((err) => {
+        if (!active) return
+        console.warn('无法读取登录状态：', err)
+        setAccount('')
+      })
+    return () => {
+      active = false
+      window.removeEventListener('gateway-session-expired', expired)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (started.current) return
     // 链接中的设置参数先取出留待确认，再立即从地址栏清除，避免刷新后再次提示或密钥留在地址栏
     const searchParams = new URLSearchParams(window.location.search)
-    const importParams = hasUrlSettingParams(searchParams) ? new URLSearchParams(searchParams) : null
-    if (importParams) {
+    if (hasUrlSettingParams(searchParams)) {
+      pendingImport.current = new URLSearchParams(searchParams)
       clearUrlSettingParams(searchParams)
       const nextSearch = searchParams.toString()
       window.history.replaceState(null, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`)
     }
 
+    if (!loggedIn) return
+    started.current = true
+    const importParams = pendingImport.current
+    pendingImport.current = null
     const customProviderConfigUrl = getCustomProviderConfigUrl()
     const embeddedDefaultConfig = hasEmbeddedDefaultConfig()
     void initStore(async () => {
@@ -236,7 +269,7 @@ export default function App() {
         // 不等待用户确认，客户端的剪贴板和 deep link 监听依赖它
         setStartupImportDone(true)
       })
-  }, [])
+  }, [loggedIn])
 
   useEffect(() => {
     const preventPageImageDrag = (e: DragEvent) => {
@@ -249,11 +282,14 @@ export default function App() {
     return () => document.removeEventListener('dragstart', preventPageImageDrag)
   }, [])
 
+  if (!loggedIn) return account === null ? null : <LoginPage onLogin={setAccount} />
+
   // 进入隐私模式时重新挂载带有内部弹窗或菜单的组件，直接丢弃其中未保存的内容
   return (
     <>
+      <WorkspaceEffects startupImportDone={startupImportDone} />
       <div data-page-scroll>
-        <Header />
+        <Header account={account} onLogout={() => setAccount('')} />
         {appMode === 'agent' ? (
           <AgentWorkspace />
         ) : (

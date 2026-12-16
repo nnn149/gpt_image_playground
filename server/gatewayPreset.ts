@@ -2,6 +2,7 @@ import { getCustomProviderConfigUrl as getConfigUrl, loadCustomProviderSettingsF
 import { t } from '../src/i18n'
 import { isRecord } from '../src/lib/isRecord'
 import { importCustomProviderSettingsFromJson } from '../src/providers/providerImport'
+import { checkSession } from './gatewayFetch'
 
 export * from '../src/lib/customProviderConfigUrl'
 
@@ -15,7 +16,7 @@ export function getCustomProviderConfigUrl(defaultApiUrl?: string) {
 export async function loadCustomProviderSettingsFromUrl(configUrl: string) {
   if (configUrl !== GATEWAY_CONFIG) return loadConfig(configUrl)
 
-  const response = await fetch(GATEWAY_CONFIG, { cache: 'no-store', redirect: 'error' })
+  const response = checkSession(await fetch(GATEWAY_CONFIG, { cache: 'no-store', redirect: 'error' }))
   if (!response.ok) throw new Error(`GET ${GATEWAY_CONFIG} (HTTP ${response.status})`)
 
   const preset: unknown = await response.json()

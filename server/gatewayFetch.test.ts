@@ -73,3 +73,21 @@ it('取消等待时通知后端，保留前端中止原因', async () => {
     method: 'DELETE', headers: { 'X-Gateway-Task': 'task' },
   }))
 })
+
+it('仅网关会话失效时返回登录页，上游 401 保留给供应商处理', async () => {
+  const expired = vi.fn()
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(accepted())
+    .mockResolvedValueOnce(new Response(null, { status: 401, headers: { 'X-Gateway-Session': 'expired' } }))
+  vi.stubGlobal('fetch', fetch)
+  window.addEventListener('gateway-session-expired', expired)
+  try {
+    await apiFetch(path, post)
+    expect(expired).not.toHaveBeenCalled()
+    await apiFetch(path, post)
+    expect(expired).toHaveBeenCalledOnce()
+  } finally {
+    window.removeEventListener('gateway-session-expired', expired)
+  }
+})

@@ -4,14 +4,21 @@ export * from '../src/lib/platform'
 
 const TASKS = '/api/gateway/tasks'
 
+export function checkSession(response: Response) {
+  if (response.status === 401 && response.headers.get('X-Gateway-Session') === 'expired') {
+    window.dispatchEvent(new Event('gateway-session-expired'))
+  }
+  return response
+}
+
 export async function apiFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
-  if (init.method?.toUpperCase() !== 'POST') return directFetch(input, init)
   const url = new URL(input, window.location.href)
   if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/channels/')) return directFetch(input, init)
 
+  if (init.method?.toUpperCase() !== 'POST') return checkSession(await directFetch(input, init))
   const headers = new Headers(init.headers)
   headers.set('X-Gateway-Async', '1')
-  const submitted = await directFetch(input, { ...init, headers })
+  const submitted = checkSession(await directFetch(input, { ...init, headers }))
   const id = submitted.headers.get('X-Gateway-Task')
   if (submitted.status !== 202 || !id) return submitted
 
@@ -29,7 +36,7 @@ export async function apiFetch(input: string | URL, init: RequestInit = {}): Pro
   const next = async () => {
     try {
       for (;;) {
-        const part = await fetch(TASKS, { ...options, signal })
+        const part = checkSession(await fetch(TASKS, { ...options, signal }))
         const state = part.headers.get('X-Gateway-State')
         if (part.status === 202 && state === 'pending') continue
         if (state !== 'more') {

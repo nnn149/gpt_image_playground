@@ -33,13 +33,6 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
       return;
     }
 
-    // 浏览器跨站表单也能提交 multipart，不允许借用网关凭据。
-    if (request.Headers["Sec-Fetch-Site"].ToString() is "cross-site" or "same-site")
-    {
-      context.Response.StatusCode = StatusCodes.Status403Forbidden;
-      return;
-    }
-
     var key = channel.ApiKey;
     if (string.IsNullOrWhiteSpace(key) || key.Contains('\r') || key.Contains('\n'))
     {
@@ -79,7 +72,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
       if (queued)
       {
         ct.ThrowIfCancellationRequested();
-        var taskId = StartTask(outbound, id, reserved);
+        var taskId = StartTask(outbound, id, reserved, context.User.Identity!.Name!);
         started = true;
         context.Response.StatusCode = StatusCodes.Status202Accepted;
         context.Response.Headers.CacheControl = "no-store";

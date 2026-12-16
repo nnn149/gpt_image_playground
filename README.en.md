@@ -140,6 +140,8 @@ Supports text-to-image, reference-image editing, canvas annotations, mask editin
 
 ## 🚀 Deployment & Usage
 
+The [gateway edition](server/README.md#域登录) checks for an employee record with status `A` before verifying the account with Active Directory. Select “Sign out” on the right of the toolbar to end your session. Standalone static builds and desktop clients do not require domain sign-in.
+
 Windows users can install the desktop app directly. The web app can be deployed to Vercel, GitHub Pages, Cloudflare Workers, Docker, or any static file host.
 
 During deployment, you can set `VITE_DEFAULT_API_URL` to provide **preset configurations**—API profiles pre-populated into the user's profile list in the same format as user-created profiles, so users typically only need to enter an API key.

@@ -33,7 +33,7 @@ function isInstalledPwa() {
   return window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true
 }
 
-export default function Header() {
+export default function Header({ account, onLogout }: { account: string | null, onLogout: () => void }) {
   useLanguage()
   const appMode = useStore((s) => s.appMode)
   const setAppMode = useStore((s) => s.setAppMode)
@@ -357,6 +357,32 @@ export default function Header() {
             >
               <SettingsIcon className="w-5 h-5 text-fg-secondary" />
             </TooltipButton>
+            {account && <TooltipButton
+              tooltip={t('login.signOut')}
+              onClick={() => setConfirmDialog({
+                title: t('login.signOut'),
+                message: t('login.confirmSignOut', { account }),
+                confirmText: t('login.signOut'),
+                awaitAction: true,
+                action: async () => {
+                  try {
+                    const response = await fetch('/api/auth/logout', {
+                      method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(8000),
+                    })
+                    if (response.status !== 204) throw new Error(`HTTP ${response.status}`)
+                    onLogout()
+                  } catch (err) {
+                    console.warn('退出登录失败：', err)
+                    useStore.getState().showToast(t('login.signOutFailed'), 'error')
+                  }
+                },
+              })}
+              className="p-2 rounded-lg hover:bg-fill transition-colors"
+            >
+              <svg className="h-5 w-5 text-fg-secondary" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m6-13 5 5-5 5m5-5H9" />
+              </svg>
+            </TooltipButton>}
           </div>
         </div>
         {/* 这一行的高度与 index.css 的 --header-row2-height、下方占位块的第二行一致，改动尺寸时需同步 */}

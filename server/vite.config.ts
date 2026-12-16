@@ -12,11 +12,22 @@ export default defineConfig(async (env) => {
   }
   const frontend = await loadConfigFromFile(env, resolve('vite.config.ts'))
   if (!frontend) throw new Error('未找到上游 vite.config.ts')
-  if (!enabled) return frontend.config
+  if (process.env.TAURI_ENV_PLATFORM) return frontend.config
+  const config = mergeConfig(frontend.config, defineConfig({
+    define: { 'import.meta.env.VITE_DOMAIN_LOGIN': JSON.stringify('true') },
+    server: {
+      host: '127.0.0.1',
+      proxy: { '^/api/(auth|gateway|channels)/': 'http://127.0.0.1:8080' },
+      fs: {
+        deny: ['**/server/*/**', '**/server/!(gatewayPreset.ts|gatewayFetch.ts)'],
+      },
+    },
+  }))
+  if (!enabled) return config
 
   const preset = normalizePath(resolve('server/gatewayPreset.ts'))
   const gatewayFetch = normalizePath(resolve('server/gatewayFetch.ts'))
-  return mergeConfig(frontend.config, defineConfig({
+  return mergeConfig(config, defineConfig({
     resolve: {
       alias: {
         './lib/customProviderConfigUrl': preset,
@@ -36,12 +47,5 @@ export default defineConfig(async (env) => {
         }
       },
     }],
-    server: {
-      host: '127.0.0.1',
-      proxy: { '^/api/(gateway|channels)/': 'http://127.0.0.1:8080' },
-      fs: {
-        deny: ['**/server/*/**', '**/server/!(gatewayPreset.ts|gatewayFetch.ts)'],
-      },
-    },
   }))
 })
