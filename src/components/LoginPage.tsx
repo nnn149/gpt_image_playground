@@ -8,7 +8,7 @@ const INPUT_CLASS = 'input-field w-full h-11 px-3.5 text-base sm:text-sm placeho
 
 export default function LoginPage({ onLogin }: { onLogin: (name: string) => void }) {
   const language = useLanguage()
-  const [error, setError] = useState<'enterUsername' | 'enterPassword' | 'accountNotFound' | 'accountInactive' | 'invalidCredentials' | 'unavailable' | 'rateLimited' | 'httpsRequired' | null>(null)
+  const [error, setError] = useState<'enterUsername' | 'enterPassword' | 'accountNotFound' | 'accountInactive' | 'invalidCredentials' | 'unavailable' | 'rateLimited' | null>(null)
   const [busy, setBusy] = useState(false)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -25,10 +25,6 @@ export default function LoginPage({ onLogin }: { onLogin: (name: string) => void
     if (!password.value) {
       setError('enterPassword')
       password.focus()
-      return
-    }
-    if (!window.isSecureContext) {
-      setError('httpsRequired')
       return
     }
     setBusy(true)

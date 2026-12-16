@@ -64,11 +64,11 @@ it('启动合并遇到本地服务商 ID 冲突时恢复上次预置及其限制
   }
 })
 
-it('登录前隐藏工作区并清理链接，登录后只初始化一次，退出后需要重新登录', async () => {
+it('HTTP 登录前隐藏工作区并清理链接，登录后只初始化一次，退出后需要重新登录', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  vi.stubGlobal('isSecureContext', true)
+  vi.stubGlobal('isSecureContext', false)
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/session') return new Response(null, { status: 401 })
     if (url === '/api/auth/logout') return new Response(null, { status: 204 })

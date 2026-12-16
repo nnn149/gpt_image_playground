@@ -1226,7 +1226,6 @@
     "signingIn": "登录中…",
     "unavailable": "登录服务不可用，请稍后重试",
     "rateLimited": "登录过于频繁，请稍后重试",
-    "httpsRequired": "请通过 HTTPS 访问后再登录",
     "signOutFailed": "退出登录失败，请检查网络后重试",
     "signOut": "退出登录",
     "confirmSignOut": "确定要退出当前账号 {{account}} 吗？本地图片、历史记录和设置将保留。"

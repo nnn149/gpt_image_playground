@@ -27,7 +27,9 @@ ASP.NET Core 11 Minimal API 使用 Native AOT 发布。应用在同一个 HTTP �
 
 修改配置后重启后端。
 
-除本机开发外，通过 HTTPS 同源提供网页和 API，可由反向代理终止 TLS。登录接口按后端看到的来源 IP 每分钟允许 20 次请求，超过限制返回 `429`。使用反向代理时，同一代理地址的用户共享此限制。
+登录支持任意主机名和 IP 地址。HTTP 会明文传输密码和会话，仅建议在可信内网使用。后端收到 HTTPS 请求时会为登录 Cookie 设置 Secure。若反向代理终止 TLS 并通过 HTTP 转发，请在代理端为 playground-session Cookie 添加 Secure 属性。
+
+登录接口按后端看到的来源 IP 每分钟允许 20 次请求，超过限制返回 `429`。使用反向代理时，同一代理地址的用户共享此限制。
 
 - `POST /api/auth/login` 接收 JSON 字段 `userName` 和 `password`。验证成功后返回短账号，浏览器通过 HttpOnly、SameSite=Strict 的 Cookie 保持会话。服务端只在内存中保存会话标识与账号，8 小时后或服务重启时失效。
 - `GET /api/auth/session` 返回当前账号。点击顶栏「退出登录」会调用 `POST /api/auth/logout` 撤销会话。

@@ -1254,7 +1254,6 @@
     "signingIn": "Signing in…",
     "unavailable": "Sign-in is unavailable. Try again later.",
     "rateLimited": "Too many attempts. Try again in a minute.",
-    "httpsRequired": "Use HTTPS to sign in",
     "signOutFailed": "Could not sign out. Check your connection and try again.",
     "signOut": "Sign out",
     "confirmSignOut": "Sign out of {{account}}? Your images, history, and settings will stay on this device."

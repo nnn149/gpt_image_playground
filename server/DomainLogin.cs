@@ -107,7 +107,7 @@ internal static class DomainLogin
         Path = "/api",
         HttpOnly = true,
         SameSite = SameSiteMode.Strict,
-        Secure = ctx.Request.IsHttps || ctx.Request.Host.Host is not ("localhost" or "127.0.0.1" or "[::1]"),
+        Secure = ctx.Request.IsHttps,
         MaxAge = Lifetime
       });
       return Results.Text(name);
