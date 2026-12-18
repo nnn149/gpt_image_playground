@@ -1,4 +1,6 @@
-import type { AgentMessage, AgentRound, ApiProfile, AppSettings, ResponsesOutputItem, TaskParams, TaskRecord } from '../types'
+import type { ApiRecordingContext, AgentMessage, AgentRound, ApiProfile, AppSettings, ResponsesOutputItem, TaskParams, TaskRecord } from '../types'
+import { DOMAIN_LOGIN } from '../lib/domainSession'
+import { recordingId } from '../lib/recording'
 import { useStore, genId, getAgentProfileValidationError, translateAgentProfileValidationError, createAgentConversationTitle } from '../store/state'
 import { putTask } from '../store/persistence'
 import {
@@ -197,7 +199,7 @@ export async function editAgentRoundMessage(conversationId: string, round: Agent
     }
     const images = await Promise.all(round.inputImageIds.map(async (id, index) => {
       const dataUrl = await ensureImageCached(id)
-      if (!dataUrl) throw new Error(`第 ${index + 1} 张参考图已不存在，无法编辑此消息`)
+      if (!dataUrl) throw new Error(DOMAIN_LOGIN ? t('domainSync.readd') : `第 ${index + 1} 张参考图已不存在，无法编辑此消息`)
       return { id, dataUrl }
     }))
     const target = round.maskTargetImageId ?? round.inputImageIds[0]
@@ -319,6 +321,7 @@ export async function submitAgentMessage() {
     maskImageId,
   }, normalizedSettings.agentApiConfigMode, activeProfile, params)
 
+  round.runId = recordingId()
   const latest = useStore.getState()
   const current = latest.agentConversations.find((item) => item.id === conversation.id)
   if (!current || (parentRoundId && !current.rounds.some((item) => item.id === parentRoundId)) ||
@@ -362,7 +365,9 @@ export async function submitAgentMessage() {
   })
 
   if (fallbackTitle) {
-    void generateAgentConversationTitle(conversation.id, stripImageMentionMarkers(trimmedPrompt), inputImageIds, requestSettings, activeProfile, fallbackTitle)
+    void generateAgentConversationTitle(conversation.id, stripImageMentionMarkers(trimmedPrompt), inputImageIds, requestSettings, activeProfile, fallbackTitle, {
+      runId: round.runId, sourceMode: 'agent', userPrompt: trimmedPrompt, params, conversationId: conversation.id, roundId: round.id,
+    })
   }
 
   void executeAgentRound(conversation.id, round.id, params, requestSettings, activeProfile, imageProfile, imageRequest)
@@ -409,6 +414,8 @@ export async function retryAgentMessage(conversationId: string, roundId: string,
     maskTargetImageId: sourceRound.maskTargetImageId ?? sourceUserMessage.maskTargetImageId ?? null,
     maskImageId: sourceRound.maskImageId ?? sourceUserMessage.maskImageId ?? null,
   }, normalizedSettings.agentApiConfigMode, activeProfile, params, sourceUserMessage.content)
+  round.runId = recordingId()
+  round.retryOfRunId = sourceRound.runId
 
   updateAgentConversation(conversationId, (current) => ({
     ...current,
@@ -495,8 +502,12 @@ async function prepareAgentRound(req: RoundRequest, resume?: ResumeState) {
       loadImage: ensureImageCached,
     })
   }
+  const recording: ApiRecordingContext = {
+    runId: round.runId ?? recordingId(), retryOfRunId: round.retryOfRunId, sourceMode: 'agent',
+    userPrompt: round.prompt, params: req.params, conversationId, roundId,
+  }
   return {
-    ...req, round, userMessage, maskTarget, maskDataUrl, apiInput, taskInputIds, assistantMessageId,
+    ...req, recording, round, userMessage, maskTarget, maskDataUrl, apiInput, taskInputIds, assistantMessageId,
     shouldStreamAssistantMessage, imageRequestSettings, maxToolCalls, textSegments,
     accumulatedText: resumedAssistantContent, accumulatedOutputItems, apiInputForTurn, toolCallsUsed,
     lastResponseId: round.responseId, reachedToolLimit: Boolean(resume && toolCallsUsed >= maxToolCalls),
@@ -558,6 +569,7 @@ function createAgentRoundTaskManager(ctx: RoundContext, resume?: ResumeState) {
     const maskImageId = options.maskImageId !== undefined ? options.maskImageId : round.maskImageId ?? null
     const task = createRunningTask(imageProfile, prepared, {
       id: genId(),
+      runId: ctx.recording.runId,
       prompt: taskPrompt,
       inputImageIds,
       maskTargetImageId: options.maskTargetImageId !== undefined ? options.maskTargetImageId : maskTarget ?? null,
@@ -660,6 +672,7 @@ async function requestHybridImage(ctx: RoundContext, call: PreparedToolCall) {
   taskRequestControllers.set(call.taskId, request)
   try {
     const result = await callImageApi({
+      recording: { ...ctx.recording, clientTaskId: call.taskId, toolCallId: call.toolCallId },
       settings: ctx.imageRequestSettings,
       signal: request.signal,
       prompt: replaceImageMentionsForApi(call.item.prompt, call.references.dataUrls.length),
@@ -722,6 +735,7 @@ async function executeBatchItem(ctx: RoundContext, tasks: TaskManager, call: Pre
   const signal = ctx.controller.signal
   let committed = false
   const result = hybrid ? { batchItemId: call.item.id, ...await requestHybridImage(ctx, call) } : await callBatchImageSingle({
+    recording: { ...ctx.recording, clientTaskId: call.taskId, toolCallId: call.toolCallId },
     settings: ctx.imageRequestSettings,
     profile: ctx.imageProfile,
     params: call.prepared.params,
@@ -855,8 +869,10 @@ async function requestAgentTurn(ctx: RoundContext, tasks: TaskManager) {
       }))
     },
   } : {}
+  const recording = { ...ctx.recording, onRequestId: (id: string) => { ctx.recording.parentRequestId = id } }
   const result = usesNativeGeminiTextApi(ctx.activeProfile)
     ? await callGeminiAgentApi({
+        recording,
         settings: ctx.requestSettings,
         profile: ctx.activeProfile,
         input: ctx.apiInputForTurn,
@@ -865,6 +881,7 @@ async function requestAgentTurn(ctx: RoundContext, tasks: TaskManager) {
       })
     : await callAgentResponsesApi({
         referenceCount: ctx.round.inputImageIds.length,
+        recording,
         settings: ctx.requestSettings,
         profile: ctx.activeProfile,
         params: ctx.roundRequest.params,
@@ -939,6 +956,7 @@ async function storeNativeImages(ctx: RoundContext, tasks: TaskManager, result: 
     }
     const base = createRunningTask(ctx.imageProfile, ctx.roundRequest, {
       id: genId(),
+      runId: ctx.recording.runId,
       prompt: image.revisedPrompt ?? ctx.round.prompt ?? ctx.userMessage.content,
       createdAt: ctx.startedAt,
       inputImageIds: uniqueIds([...ctx.taskInputIds, ...references.imageIds]),

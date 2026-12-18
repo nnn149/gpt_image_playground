@@ -56,6 +56,15 @@ internal static class DomainLogin
         ctx.Response.Headers["X-Gateway-Session"] = "expired";
         return Results.Unauthorized();
       }
+      // Cookie 在标签页之间共享。绑定打开页面时的会话，阻止旧页面向新账号提交数据。
+      var binding = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id)));
+      var presented = ctx.Request.Headers["X-Gateway-Binding"].ToString();
+      if ((ctx.Request.Path.StartsWithSegments("/api/sync") || presented.Length > 0) && presented != binding)
+      {
+        ctx.Response.Headers["X-Gateway-Session"] = "expired";
+        return Results.Unauthorized();
+      }
+      if (ctx.Request.Path == "/api/auth/session") ctx.Response.Headers["X-Gateway-Binding"] = binding;
       ctx.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, user!)], "AD"));
       return await next(context);
     });
@@ -65,7 +74,13 @@ internal static class DomainLogin
     {
       if (!ctx.Request.HasJsonContentType())
         return Results.StatusCode(StatusCodes.Status403Forbidden);
-      if (ctx.Request.Cookies[Cookie] is { } id) sessions.Remove(id);
+      if (ctx.Request.Cookies[Cookie] is { } id)
+      {
+        var presented = ctx.Request.Headers["X-Gateway-Binding"].ToString();
+        if (presented.Length > 0 && presented != Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id))))
+          return Results.Unauthorized();
+        sessions.Remove(id);
+      }
       ctx.Response.Cookies.Delete(Cookie, new CookieOptions { Path = "/api" });
       return Results.NoContent();
     });
@@ -101,7 +116,7 @@ internal static class DomainLogin
 
       if (ctx.Request.Cookies[Cookie] is { } previous) sessions.Remove(previous);
       var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-      sessions.Set(id, name, Lifetime);
+      sessions.Set(id, name.ToLowerInvariant(), Lifetime);
       ctx.Response.Cookies.Append(Cookie, id, new CookieOptions
       {
         Path = "/api",

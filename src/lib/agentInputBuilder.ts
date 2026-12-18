@@ -1,4 +1,5 @@
 import type { AgentConversation, AgentMessage, AgentRound, ResponsesOutputItem, TaskRecord } from '../types'
+import { DOMAIN_LOGIN } from './domainSession'
 import { getAgentAssistantMessage, getAgentRoundPath } from './agentConversationState'
 import { getTaskPromptText } from './promptImageMentions'
 import {
@@ -43,7 +44,7 @@ async function createUserInputItem(options: BuildAgentApiInputOptions, round: Ag
     const ref = getAgentCurrentReferenceId(round, index)
     const dataUrl = await options.loadImage(id)
     if (!dataUrl) {
-      if (current) throw new Error(t('runtimeErrors.inputImageAtIndexMissing', { imageNumber: index + 1 }))
+      if (current) throw new Error(DOMAIN_LOGIN ? t('domainSync.readd') : t('runtimeErrors.inputImageAtIndexMissing', { imageNumber: index + 1 }))
       missing.add(ref)
       continue
     }

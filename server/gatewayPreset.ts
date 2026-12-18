@@ -2,7 +2,8 @@ import { getCustomProviderConfigUrl as getConfigUrl, loadCustomProviderSettingsF
 import { t } from '../src/i18n'
 import { isRecord } from '../src/lib/isRecord'
 import { importCustomProviderSettingsFromJson } from '../src/providers/providerImport'
-import { checkSession } from './gatewayFetch'
+import { domainSession } from '../src/lib/domainSession'
+import { checkSession, setRecordingVersion } from './gatewayFetch'
 
 export * from '../src/lib/customProviderConfigUrl'
 
@@ -16,11 +17,12 @@ export function getCustomProviderConfigUrl(defaultApiUrl?: string) {
 export async function loadCustomProviderSettingsFromUrl(configUrl: string) {
   if (configUrl !== GATEWAY_CONFIG) return loadConfig(configUrl)
 
-  const response = checkSession(await fetch(GATEWAY_CONFIG, { cache: 'no-store', redirect: 'error' }))
+  const response = checkSession(await fetch(GATEWAY_CONFIG, { cache: 'no-store', redirect: 'error', ...(domainSession.binding ? { headers: { 'X-Gateway-Binding': domainSession.binding } } : {}) }))
   if (!response.ok) throw new Error(`GET ${GATEWAY_CONFIG} (HTTP ${response.status})`)
 
   const preset: unknown = await response.json()
   if (!isRecord(preset) || !Array.isArray(preset.profiles)) throw new Error(t('settingsMessages.profilesMustBeAnArray'))
+  setRecordingVersion(preset.recordingVersion)
   const profiles = preset.profiles.map((profile: unknown) => {
     if (!isRecord(profile) || typeof profile.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(profile.id)
       || profile.baseUrl !== `/api/channels/${profile.id}/`) {

@@ -1,4 +1,5 @@
 import type { StoredImage, StoredImageThumbnail } from '../types'
+import { accountKey } from './domainSession'
 import { blobToDataUrl } from './dataUrl'
 import { dataUrlToPayload, RAW_DATA_URL_MIME } from './dbTauri'
 import { dbTransaction, openDB, STORE_IMAGES, STORE_THUMBNAILS, THUMBNAIL_VERSION_INDEX } from './idb'
@@ -10,11 +11,11 @@ import { dbTransaction, openDB, STORE_IMAGES, STORE_THUMBNAILS, THUMBNAIL_VERSIO
 export type StoredImageRecord = Omit<StoredImage, 'dataUrl'> & { dataUrl?: string; blob?: Blob }
 export type StoredThumbnailRecord = Omit<StoredImageThumbnail, 'thumbnailDataUrl'> & { thumbnailDataUrl?: string; blob?: Blob }
 
-const MIGRATED_KEY = 'gpt-image-playground:image-blob-migrated'
-const DISABLED_KEY = 'gpt-image-playground:image-blob-disabled'
+const MIGRATED_KEY = accountKey('gpt-image-playground:image-blob-migrated')
+const DISABLED_KEY = accountKey('gpt-image-playground:image-blob-disabled')
 
 // 存 Blob 失败（如部分旧版 Safari 或隐私模式）后改回存字符串；读回不一致说明浏览器存 Blob 不可靠，记下标记以后一直存字符串
-let blobStorageEnabled = true
+export let blobStorageEnabled = true
 try {
   blobStorageEnabled = !localStorage.getItem(DISABLED_KEY)
 } catch {

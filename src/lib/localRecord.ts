@@ -1,3 +1,4 @@
+import { accountKey } from './domainSession'
 import { isTauri } from './platform'
 import { tauriStorage } from './tauriStorage'
 
@@ -5,7 +6,7 @@ import { tauriStorage } from './tauriStorage'
 export function readLocal(key: string) {
   try {
     if (isTauri) return tauriStorage.getItem(key) as string | null
-    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key)
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(accountKey(key))
   } catch {
     return null
   }
@@ -14,7 +15,7 @@ export function readLocal(key: string) {
 export function writeLocal(key: string, value: string) {
   try {
     if (isTauri) tauriStorage.setItem(key, value)
-    else if (typeof localStorage !== 'undefined') localStorage.setItem(key, value)
+    else if (typeof localStorage !== 'undefined') localStorage.setItem(accountKey(key), value)
   } catch (err) {
     console.warn(`保存本地记录失败（${key}）：`, err)
   }

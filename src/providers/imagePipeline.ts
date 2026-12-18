@@ -1,5 +1,8 @@
-import { DEFAULT_STREAM_PARTIAL_IMAGES, type ApiProfile, type AppSettings, type ImageSearchGrounding, type ResponsesOutputItem, type TaskParams, type TaskRecord } from '../types'
+import { DEFAULT_STREAM_PARTIAL_IMAGES, type ApiRecordingContext, type ApiProfile, type AppSettings, type ImageSearchGrounding, type ResponsesOutputItem, type TaskParams, type TaskRecord } from '../types'
 import { DEFAULT_API_TIMEOUT } from './profileConfig'
+import { DOMAIN_LOGIN } from '../lib/domainSession'
+import { domainRequest } from '../lib/domainSyncApi'
+import { sha256Hex } from '../lib/syncCrypto'
 import { blobToDataUrl } from '../lib/dataUrl'
 import { DEFAULT_SVG_MODEL, getImageGenerationModel, isVectorOrAnimatedFormat, prepareImageRequest, supportsImageMarkup, usesNativeGeminiApi } from '../domain/image'
 import { apiFetch, isTauri } from '../lib/platform'
@@ -55,6 +58,7 @@ export const MAX_IMAGE_INPUT_PAYLOAD_BYTES = 512 * 1024 * 1024
 export const PROMPT_REWRITE_GUARD_PREFIX = 'Please use the following text as the complete prompt for the image tool. Keep its wording, details, and any requested dimensions.'
 
 export interface CallApiOptions {
+  recording?: ApiRecordingContext
   prepared?: ReturnType<typeof prepareImageRequest>
   signal?: AbortSignal
   settings: AppSettings
@@ -259,6 +263,20 @@ export async function collectGeneratedImages<T extends { value: string; url?: st
         images.push(await blobToDataUrl(blob, mime))
       } catch (err) {
         if (signal?.aborted) throw signal.reason
+        if (DOMAIN_LOGIN && !request.controller.signal.aborted) {
+          try {
+            const response = await domainRequest('results/' + sha256Hex(item.value), undefined, request.controller.signal)
+            const type = response.headers.get('X-Gateway-Image-Type')
+            if (type?.startsWith('image/')) {
+              const blob = new Blob([await response.arrayBuffer()], { type })
+              images.push(await blobToDataUrl(blob, mime))
+              downloaded.push(item)
+              continue
+            }
+          } catch {
+            if (signal?.aborted) throw signal.reason
+          }
+        }
         const cause = request.controller.signal.aborted ? request.controller.signal.reason : err
         let reason = cause instanceof Error ? cause.message : String(cause)
         if (cause instanceof TypeError) {
@@ -386,6 +404,7 @@ export async function callConcurrentImageRequests(opts: CallApiOptions, callSing
   const results = await Promise.allSettled(Array.from({ length: opts.params.n }, (_, requestIndex) => callSingle({
     ...opts,
     params: { ...opts.params, n: 1 },
+    recording: opts.recording && { ...opts.recording, requestIndex },
     onPartialImage: opts.onPartialImage
       ? (partial) => opts.onPartialImage?.({ ...partial, requestIndex })
       : undefined,

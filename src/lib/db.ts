@@ -2,7 +2,9 @@ import { DEFAULT_PARAMS, type StoredImage, type StoredImageThumbnail, type TaskR
 import { t } from '../i18n'
 import * as indexedDbBackend from './dbIndexedDb'
 import * as tauriBackend from './dbTauri'
+import { DOMAIN_LOGIN } from './domainSession'
 import { isTauri } from './platform'
+import { sha256Hex } from './syncCrypto'
 import { normalizeTaskImageMetadata } from './taskState'
 import { hasImageDimensions } from './size'
 
@@ -34,6 +36,7 @@ export const {
   getAllImages,
   getAllImageIds,
   putImage,
+  putImageBytes,
   deleteImage,
   clearImages,
   getSyncStateRecord,
@@ -149,7 +152,8 @@ export async function getImageThumbnail(id: string): Promise<StoredImageThumbnai
 
 export async function hashDataUrl(dataUrl: string): Promise<string> {
   if (!globalThis.crypto?.subtle) {
-    return hashDataUrlFallback(dataUrl)
+    // 企业内网 HTTP 和 HTTPS 下导入同一份备份时，图片 ID 必须一致。
+    return DOMAIN_LOGIN ? sha256Hex(dataUrl) : hashDataUrlFallback(dataUrl)
   }
 
   const data = new TextEncoder().encode(dataUrl)

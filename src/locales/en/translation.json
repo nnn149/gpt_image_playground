@@ -1,4 +1,23 @@
 {
+  "domainSync": {
+    "title": "Enterprise cloud sync",
+    "account": "Account",
+    "status": "Sync status",
+    "last": "Last sync",
+    "pending": "Waiting to sync",
+    "syncing": "Syncing",
+    "success": "Synced",
+    "never": "Not synced yet",
+    "retry": "Sync incomplete. Retrying automatically",
+    "range": "Completed and failed tasks, images, favorites, and Agent chats sync automatically. New devices receive the latest 100 tasks and 100 chats. Existing local history is kept.",
+    "private": "Settings, credentials, and drafts stay on this device. Deleting history hides it on other devices.",
+    "backup": "Export the tasks, images, favorites, and Agent chats stored on this device. Backups exclude account details and settings and work with the original app. Imports belong to the current account.",
+    "clear": "Clear the selected data on this device? Cloud history will be kept. Recent records can be restored on the next sync. Unsynced local changes will be lost.",
+    "missing": "This image hasn’t synced to this device",
+    "readd": "The reference image isn’t on this device. Add it again",
+    "invalid": "Some backup records or images are incomplete. Check your backup files.",
+    "lookupFailed": "Cloud records couldn’t be checked. Try importing again when the connection is restored."
+  },
   "aboutSettingsTab": {
     "changelog": "Changelog",
     "checkForUpdates": "Check for updates",

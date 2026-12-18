@@ -5,7 +5,7 @@ import { stripInjectedCodexCliSizePrompt } from './size'
 import { type prepareImageRequest, isVectorOrAnimatedFormat } from '../domain/image'
 import { createTransparentOutputMeta } from './transparentImage'
 
-type TaskInput = Pick<TaskRecord, 'id' | 'prompt' | 'createdAt' | 'startedAt' | 'inputImageIds' | 'maskTargetImageId' | 'maskImageId' | 'markupImageId' | 'sourceMode'
+type TaskInput = Pick<TaskRecord, 'id' | 'runId' | 'prompt' | 'createdAt' | 'startedAt' | 'inputImageIds' | 'maskTargetImageId' | 'maskImageId' | 'markupImageId' | 'sourceMode'
   | 'isFavorite' | 'favoriteCollectionIds' | 'agentConversationId' | 'agentRoundId' | 'agentMessageId' | 'agentToolCallId' | 'agentBatchCallId' | 'agentBatchItemId'>
 
 export function createRunningTask(profile: ApiProfile, prepared: ReturnType<typeof prepareImageRequest>, input: TaskInput): TaskRecord {

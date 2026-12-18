@@ -13,11 +13,12 @@ import {
   SETTING_CARD_CLASS,
   SETTING_DANGER_CARD_CLASS,
 } from './settingFields'
+import { DOMAIN_LOGIN } from '../../lib/domainSession'
 import StorageInfoSection from './StorageInfoSection'
 import { t, useLanguage } from '../../lib/i18n'
 
 export const DEFAULT_DATA_OPTIONS = {
-  exportConfig: true,
+  exportConfig: !DOMAIN_LOGIN,
   exportTasks: true,
   importConfig: true,
   importTasks: true,
@@ -45,7 +46,7 @@ export default function DataSettingsTab({ draft, options, onOptionsChange, onRel
   const isDataBusy = dataTransferMode !== null
   const presetConfigOnly = isPresetConfigOnlyEnabled()
 
-  const importConfig = !presetConfigOnly && options.importConfig
+  const importConfig = !DOMAIN_LOGIN && !presetConfigOnly && options.importConfig
 
   const splitBackupDestination = draft.saveLocationMode === 'default'
     ? t('dataSettingsTab.allPartsAreSavedToTheDefault')
@@ -85,7 +86,7 @@ export default function DataSettingsTab({ draft, options, onOptionsChange, onRel
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
         </svg>
         <div className="text-sm leading-relaxed text-fg-muted">
-          {isTauri
+          {DOMAIN_LOGIN ? t('domainSync.backup') : isTauri
             ? syncEnabled
               ? t('dataSettingsTab.configurationsTasksAndGeneratedImagesAreStored')
               : t('dataSettingsTab.configurationsTasksAndGeneratedImagesAreStored2')
@@ -104,11 +105,11 @@ export default function DataSettingsTab({ draft, options, onOptionsChange, onRel
         </div>
         <p className="text-xs leading-relaxed text-fg-muted">{isTauri ? t('dataSettingsTab.largeBackupsAreSplitIntoPartsDue', { splitBackupDestination }) : t('dataSettingsTab.theBrowserSFileSizeLimitsCan')}</p>
         <div className="flex flex-wrap gap-x-6 gap-y-3">
-          <Checkbox
+          {!DOMAIN_LOGIN && <Checkbox
             checked={options.exportConfig}
             onChange={(checked) => onOptionsChange({ ...options, exportConfig: checked })}
             label={t('common.includeConfigurations')}
-          />
+          />}
           <Checkbox
             checked={options.exportTasks}
             onChange={(checked) => onOptionsChange({ ...options, exportTasks: checked })}
@@ -138,7 +139,7 @@ export default function DataSettingsTab({ draft, options, onOptionsChange, onRel
         </div>
         <p className="text-xs leading-relaxed text-fg-muted">{t('dataSettingsTab.youCanImportMultipleStandardBackupsAt')}</p>
         <div className="flex flex-wrap gap-x-6 gap-y-3">
-          {!presetConfigOnly && <Checkbox
+          {!DOMAIN_LOGIN && !presetConfigOnly && <Checkbox
             checked={options.importConfig}
             onChange={(checked) => onOptionsChange({ ...options, importConfig: checked })}
             label={t('common.includeConfigurations')}
@@ -196,7 +197,7 @@ export default function DataSettingsTab({ draft, options, onOptionsChange, onRel
           onClick={() =>
             setConfirmDialog({
               title: t('dataSettingsTab.clearSelectedData'),
-              message: syncEnabled
+              message: DOMAIN_LOGIN && options.clearTasks ? t('domainSync.clear') : syncEnabled
                 ? t('dataSettingsTab.permanentlyClearTheSelectedLocalDataSynced')
                 : t('dataSettingsTab.permanentlyClearTheSelectedData'),
               tone: 'danger',

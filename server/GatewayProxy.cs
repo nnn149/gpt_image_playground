@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http.Features;
 
-internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig config, ILogger<GatewayProxy> logger)
+internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig config, ApiRecording recording, ILogger<GatewayProxy> logger)
 {
   private const long MaxRequestBodySize = 600L * 1024 * 1024;
 
@@ -33,25 +33,55 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
       return;
     }
 
+    var queued = HttpMethods.IsPost(request.Method) && request.Headers["X-Gateway-Async"] == "1";
+    var reserved = request.ContentLength ?? MaxRequestBodySize;
+    var owner = context.User.Identity!.Name!;
+    var call = recording.Enabled && HttpMethods.IsPost(request.Method)
+      ? new ApiCall(channel, owner, path, queued, recording) : null;
+    if (call != null) context.Response.Headers["X-Gateway-Request-Id"] = call.Result.RequestId.ToString();
     var key = channel.ApiKey;
     if (string.IsNullOrWhiteSpace(key) || key.Contains('\r') || key.Contains('\n'))
     {
+      if (call != null) await RejectAsync(call, 503);
       await Results.Text("该渠道的凭据不可用", statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
       return;
     }
 
     if (request.ContentLength > MaxRequestBodySize)
     {
+      if (call != null) await RejectAsync(call, 413);
       context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
       return;
     }
     if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
       bodySize.MaxRequestBodySize = MaxRequestBodySize;
 
-    var queued = HttpMethods.IsPost(request.Method) && request.Headers["X-Gateway-Async"] == "1";
-    var reserved = request.ContentLength ?? MaxRequestBodySize;
+    if (recording.Enabled && HttpMethods.IsGet(request.Method) && path.StartsWith("tasks/", StringComparison.Ordinal))
+    {
+      try
+      {
+        var job = path["tasks/".Length..];
+        var original = await recording.Database.FindJobAsync(owner.ToLowerInvariant(), id, job, ct);
+        if (original is null)
+        {
+          context.Response.StatusCode = StatusCodes.Status404NotFound;
+          return;
+        }
+        call = new ApiCall(channel, owner, path, false, recording) { Poll = true, Inserted = true, Dispatched = true };
+        call.Result.RequestId = original.Value;
+        call.Result.JobId = job;
+        context.Response.Headers["X-Gateway-Request-Id"] = call.Result.RequestId.ToString();
+      }
+      catch (Exception err) when (!ct.IsCancellationRequested)
+      {
+        logger.LogWarning("任务关联查询失败 {Reason}", err.GetType().Name);
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return;
+      }
+    }
     if (queued && !TryReserve(reserved))
     {
+      if (call != null) await RejectAsync(call, 429);
       await Results.Text("网关任务已满，请稍后重试", statusCode: StatusCodes.Status429TooManyRequests).ExecuteAsync(context);
       return;
     }
@@ -68,29 +98,41 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
         body.Position = 0;
         request.Body = body;
       }
-      outbound = await CreateRequestAsync(request, path, channel, key, queued, ct);
+      outbound = await CreateRequestAsync(request, path, channel, key, queued, call, ct);
       if (queued)
       {
         ct.ThrowIfCancellationRequested();
-        var taskId = StartTask(outbound, id, reserved, context.User.Identity!.Name!);
+        var taskId = StartTask(outbound, id, reserved, owner, call);
         started = true;
         context.Response.StatusCode = StatusCodes.Status202Accepted;
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["X-Gateway-Task"] = taskId;
         return;
       }
-      await RelayAsync(context, outbound, id, ct);
+      await RelayAsync(context, outbound, id, call, ct);
     }
     catch (BadHttpRequestException err)
     {
       context.Response.StatusCode = err.StatusCode;
+      if (call is { Inserted: false }) await RejectAsync(call, err.StatusCode);
     }
     catch (Exception err) when (err is JsonException or InvalidDataException or FormatException)
     {
+      if (call is { Inserted: false }) await RejectAsync(call, 400);
       await Results.Text("无法读取请求中的模型字段", statusCode: StatusCodes.Status400BadRequest).ExecuteAsync(context);
+    }
+    catch (Exception err) when (call is { Dispatched: false } && !ct.IsCancellationRequested)
+    {
+      logger.LogWarning("请求记录写入失败 {Reason}", err.GetType().Name);
+      await Results.Text("请求记录服务不可用", statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
     }
     finally
     {
+      if (!started && call is { Inserted: true } && call.Result.Status == "running")
+      {
+        if (!context.Response.HasStarted) call.Result.GatewayStatus = context.Response.StatusCode;
+        await call.EndAsync(ct.IsCancellationRequested ? "cancelled" : "rejected");
+      }
       if (!started)
       {
         outbound?.Dispose();
@@ -99,8 +141,19 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     }
   }
 
+  private async Task RejectAsync(ApiCall call, int status)
+  {
+    try
+    {
+      await recording.Database.InsertAsync(call, CancellationToken.None);
+      call.Result.GatewayStatus = status;
+      await call.EndAsync("rejected");
+    }
+    catch (Exception err) { logger.LogWarning("拒绝请求记录失败 {Reason}", err.GetType().Name); }
+  }
+
   private static async Task<HttpRequestMessage> CreateRequestAsync(HttpRequest request, string path,
-    GatewayChannel channel, string key, bool queued, CancellationToken ct)
+    GatewayChannel channel, string key, bool queued, ApiCall? call, CancellationToken ct)
   {
     if (channel.Provider == "google" && HttpMethods.IsPost(request.Method) && channel.UpstreamModel is not null)
     {
@@ -112,8 +165,9 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     var outbound = new HttpRequestMessage(new HttpMethod(request.Method), upstreamUrl);
     if (request.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
     {
-      if (channel.Provider != "google" && HttpMethods.IsPost(request.Method) && channel.UpstreamModel is not null)
-        outbound.Content = await RewriteModelAsync(request, channel.Model, channel.UpstreamModel, ct);
+      if (HttpMethods.IsPost(request.Method) &&
+          (call != null || request.Headers.ContainsKey("X-Gateway-Context") || (channel.Provider != "google" && channel.UpstreamModel != null)))
+        outbound.Content = await RewriteModelAsync(request, channel.Model, channel.Provider == "google" ? null : channel.UpstreamModel, call, ct);
       if (outbound.Content is null)
       {
         outbound.Content = new StreamContent(request.Body);
@@ -121,10 +175,11 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
       }
     }
 
+    if (call is { Poll: false, Dispatched: false }) throw new InvalidDataException();
     var excluded = ExcludedHeaders(request.Headers.Connection);
     excluded.UnionWith(["Host", "Content-Length", "Cookie", "Authorization", "X-Goog-Api-Key", "X-Api-Key",
       "Origin", "Referer", "Forwarded", "X-Real-IP"]);
-    if (queued) excluded.Add("Accept-Encoding");
+    if (queued || call != null) excluded.Add("Accept-Encoding");
     foreach (var header in request.Headers)
     {
       if (excluded.Contains(header.Key) || header.Key.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)
@@ -134,7 +189,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
       if (!outbound.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray()))
         outbound.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
     }
-    if (queued) outbound.Headers.AcceptEncoding.ParseAdd("identity");
+    if (queued || call != null) outbound.Headers.AcceptEncoding.ParseAdd("identity");
     if (channel.Auth == "bearer")
       outbound.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Trim());
     else
@@ -144,9 +199,15 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
   }
 
   private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage outbound, string id,
-    IHeaderDictionary headers, CancellationToken ct)
+    IHeaderDictionary headers, ApiCall? call, CancellationToken ct)
   {
     var upstream = await client.SendAsync(outbound, HttpCompletionOption.ResponseHeadersRead, ct);
+    if (call != null)
+    {
+      call.Result.HttpStatus = (int)upstream.StatusCode;
+      if (upstream.Headers.TryGetValues("x-request-id", out var ids) && ids.FirstOrDefault() is { Length: <= 256 } requestId)
+        call.Result.UpstreamId = requestId;
+    }
     if (upstream.Content.Headers.ContentType?.MediaType?.Equals("text/html", StringComparison.OrdinalIgnoreCase) == true)
     {
       logger.LogWarning("渠道 {ChannelId} 的上游返回 HTML（HTTP {StatusCode}）", id, (int)upstream.StatusCode);
@@ -166,13 +227,24 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     return upstream;
   }
 
-  private async Task RelayAsync(HttpContext context, HttpRequestMessage outbound, string id, CancellationToken ct)
+  private async Task RelayAsync(HttpContext context, HttpRequestMessage outbound, string id, ApiCall? call, CancellationToken ct)
   {
     try
     {
       var response = context.Response;
-      using var upstream = await SendAsync(outbound, id, response.Headers, ct);
+      using var upstream = await SendAsync(outbound, id, response.Headers, call, ct);
       response.StatusCode = (int)upstream.StatusCode;
+      if (call != null)
+      {
+        var sse = upstream.Content.Headers.ContentType?.MediaType == "text/event-stream";
+        if (sse)
+        {
+          context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+          await response.StartAsync(ct);
+        }
+        await call.RelayAsync(upstream, response.Body, sse, ct);
+        return;
+      }
       await using var body = await upstream.Content.ReadAsStreamAsync(ct);
       if (upstream.Content.Headers.ContentType?.MediaType?.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase) == true)
       {
@@ -203,6 +275,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     }
     catch (Exception err) when (err is HttpRequestException or IOException)
     {
+      if (call != null) await call.EndAsync("failed");
       logger.LogWarning("渠道 {ChannelId} 的上游请求失败（{ErrorType}）", id, err.GetType().Name);
       if (context.Response.HasStarted)
       {
@@ -215,7 +288,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
   }
 
   private static async Task<HttpContent?> RewriteModelAsync(
-    HttpRequest request, string source, string target, CancellationToken ct)
+    HttpRequest request, string source, string? target, ApiCall? call, CancellationToken ct)
   {
     if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type)) return null;
 
@@ -234,7 +307,7 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
 
       void MapModel(JsonElement obj)
       {
-        if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty("model", out var model)
+        if (target is null || obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty("model", out var model)
             || model.ValueKind != JsonValueKind.String || !model.ValueEquals(source)) return;
 
         var raw = JsonMarshal.GetRawUtf8Value(model);
@@ -244,6 +317,24 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
 
       if (root.ValueKind == JsonValueKind.Object)
       {
+        // 定位顶层上下文字段的字节范围，复用原始图像缓冲区。
+        var fields = root.EnumerateObject().ToArray();
+        var contextIndex = Array.FindIndex(fields, field => field.NameEquals("_gatewayContext"));
+        if (contextIndex >= 0)
+        {
+          if (fields.Count(field => field.NameEquals("_gatewayContext")) != 1) throw new InvalidDataException();
+          var raw = JsonMarshal.GetRawUtf8Value(fields[contextIndex].Value);
+          if (!bytes.Span.Overlaps(raw, out var offset)) throw new InvalidDataException();
+          var previous = contextIndex == 0 ? bytes.Span.IndexOf((byte)'{') : bytes.Span[..offset].LastIndexOf((byte)',');
+          var end = offset + raw.Length;
+          if (contextIndex == 0 && fields.Length > 1) end += bytes.Span[end..].IndexOf((byte)',') + 1;
+          edits.Add((contextIndex == 0 ? previous + 1 : previous, end, []));
+        }
+        if (call != null)
+        {
+          call.ReadRequest(root);
+          await call.StartAsync(ct);
+        }
         MapModel(root);
         if (root.TryGetProperty("svg", out var svg)) MapModel(svg);
         if (root.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array)
@@ -276,7 +367,17 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     var form = await new FormFeature(request, new FormOptions { MultipartBodyLengthLimit = MaxRequestBodySize })
       .ReadFormAsync(ct);
     request.Body.Position = 0;
-    if (!form.Any(field => field.Key is "model" or "svg[model]"
+    if (call != null)
+    {
+      var fields = new System.Text.Json.Nodes.JsonObject();
+      foreach (var pair in form)
+        fields[pair.Key] = pair.Key == "_gatewayContext"
+          ? System.Text.Json.Nodes.JsonNode.Parse(pair.Value.ToString()) : System.Text.Json.Nodes.JsonValue.Create(pair.Value.ToString());
+      using var json = JsonDocument.Parse(fields.ToJsonString());
+      call.ReadRequest(json.RootElement, form);
+      await call.StartAsync(ct);
+    }
+    if (!form.ContainsKey("_gatewayContext") && !form.Any(field => field.Key is "model" or "svg[model]"
         && field.Value.Contains(source)))
       return null;
 
@@ -285,10 +386,11 @@ internal sealed partial class GatewayProxy(HttpClient client, GatewayConfig conf
     {
       foreach (var field in form)
       {
+        if (field.Key == "_gatewayContext") continue;
         foreach (var value in field.Value)
         {
           var text = value ?? "";
-          if (field.Key is "model" or "svg[model]" && text == source) text = target;
+          if (target != null && field.Key is ("model" or "svg[model]") && text == source) text = target;
           multipart.Add(new StringContent(text), field.Key);
         }
       }

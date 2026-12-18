@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { AgentConversation, AgentInputDraft, ApiProfile, AppSettings, BatchProgress, DetailTaskSource, PresetConfig, AppMode, SyncConfig, TaskParams, InputImage, MaskDraft, LightboxContext, SketchBoardRequest, TaskRecord, FavoriteCollection } from '../types'
 import { DEFAULT_PARAMS } from '../types'
+import { accountKey, DOMAIN_LOGIN, domainSession } from '../lib/domainSession'
 import { DEFAULT_SYNC_CONFIG, normalizeSyncConfig } from '../lib/syncConfig'
 import {
   DEFAULT_SETTINGS,
@@ -455,15 +456,15 @@ export async function deleteImageIfUnreferenced(imageId: string) {
   }
 }
 
-const PERSIST_STORAGE_KEY = 'gpt-image-playground'
+const PERSIST_STORAGE_KEY = accountKey('gpt-image-playground')
 let suppressWebPersist = false
 
 const webLocalStorage = {
   getItem(name: string) {
-    return typeof window === 'undefined' ? null : window.localStorage.getItem(name)
+    return typeof window === 'undefined' || (DOMAIN_LOGIN && !domainSession.account) ? null : window.localStorage.getItem(name)
   },
   setItem(name: string, value: string) {
-    if (typeof window === 'undefined' || suppressWebPersist) return
+    if (typeof window === 'undefined' || suppressWebPersist || (DOMAIN_LOGIN && !domainSession.account)) return
     window.localStorage.setItem(name, value)
   },
   removeItem(name: string) {

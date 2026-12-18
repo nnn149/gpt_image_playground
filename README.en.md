@@ -142,6 +142,10 @@ Supports text-to-image, reference-image editing, canvas annotations, mask editin
 
 The [gateway edition](server/README.md#域登录) checks for an employee record with status `A` before verifying the account with Active Directory. Select “Sign out” on the right of the toolbar to end your session. Standalone static builds and desktop clients do not require domain sign-in.
 
+The gateway edition uses [enterprise cloud sync](server/README.md#企业云同步) after sign-in. New devices receive all images for the latest 100 tasks and the latest 100 Agent chats. Existing local history is kept. Check “Settings → Cloud sync” or import and export compatible ZIP backups in “Settings → Data management”. Backups omit account details and settings. Deleting records hides them across devices. Clearing local data affects only the current device.
+
+The gateway can optionally [record API calls and archive images](server/README.md#调用记录与图片归档). SQL Server stores call details and prompts. A private MinIO bucket stores input and output images.
+
 Windows users can install the desktop app directly. The web app can be deployed to Vercel, GitHub Pages, Cloudflare Workers, Docker, or any static file host.
 
 During deployment, you can set `VITE_DEFAULT_API_URL` to provide **preset configurations**—API profiles pre-populated into the user's profile list in the same format as user-created profiles, so users typically only need to enter an API key.

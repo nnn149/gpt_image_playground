@@ -364,7 +364,24 @@ export interface TaskAsyncJob {
   recoverable: boolean
 }
 
+export interface ApiRecordingContext {
+  runId: string
+  batchId?: string
+  retryOfRunId?: string
+  clientTaskId?: string
+  requestIndex?: number
+  sourceMode: AppMode
+  userPrompt: string
+  params: TaskParams
+  conversationId?: string
+  roundId?: string
+  toolCallId?: string
+  parentRequestId?: string
+  onRequestId?: (id: string) => void
+}
+
 export interface TaskRecord {
+  runId?: string
   searchGrounding?: ImageSearchGrounding[]
   /** 请求中附加的图像生成和搜索提示词 */
   promptHints?: { prefix: string; suffix: string }
@@ -498,6 +515,8 @@ export type LightboxContext =
     }
 
 export interface AgentRound {
+  runId?: string
+  retryOfRunId?: string
   id: string
   index: number
   parentRoundId?: string | null

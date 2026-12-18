@@ -12,6 +12,8 @@ import { copyTextToClipboard, getClipboardFailureMessage } from '../../lib/clipb
 import type { AgentWebSearchStatus } from '../../lib/agentWebSearch'
 import { getAgentAssistantBlocks, getAgentAssistantCopyContent, getRoundTaskSlots } from '../../lib/agentAssistantBlocks'
 import { AGENT_STOPPED_MESSAGE } from '../../lib/taskState'
+import { DOMAIN_LOGIN } from '../../lib/domainSession'
+import { useSyncStatus } from '../../lib/syncStateStorage'
 import { createMaskPreviewDataUrl } from '../../lib/canvasImage'
 import { downloadImageEntriesAsZip, downloadImageIds, getDownloadErrorMessage, getImageZipEntries, notifyDownloadResult } from '../../lib/downloadImages'
 import { useTooltip } from '../../hooks/useTooltip'
@@ -25,11 +27,13 @@ import { t, translateMessage, useLanguage } from '../../lib/i18n'
 
 function ChatImageThumb({ imageId, imageIndex, maskImageId, round }: { imageId: string; imageIndex: number; maskImageId?: string | null; round: AgentRound }) {
   const [src, setSrc] = useState<string>(() => getCachedImage(imageId) || '')
+  const [missing, setMissing] = useState(false)
   const setLightboxImageId = useStore((s) => s.setLightboxImageId)
   const commentCount = getImageComments(round.prompt, imageIndex).length
 
   useEffect(() => {
     let cancelled = false
+    setMissing(false)
 
     if (maskImageId) {
       Promise.all([ensureImageCached(imageId), ensureImageCached(maskImageId)])
@@ -39,6 +43,7 @@ function ChatImageThumb({ imageId, imageIndex, maskImageId, round }: { imageId: 
         })
         .then((url) => {
           if (!cancelled && url) setSrc(url)
+          if (!cancelled && !url) setMissing(true)
         })
         .catch(() => {
           if (!cancelled) setSrc(getCachedImage(imageId) || '')
@@ -53,10 +58,16 @@ function ChatImageThumb({ imageId, imageIndex, maskImageId, round }: { imageId: 
     }
     ensureImageCached(imageId).then((url) => {
       if (!cancelled && url) setSrc(url)
+      if (!cancelled && !url) setMissing(true)
     })
     return () => { cancelled = true }
   }, [imageId, maskImageId])
 
+  if (DOMAIN_LOGIN && missing) return (
+    <span className="flex h-16 max-w-40 items-center rounded-lg border border-dashed border-line px-2 text-xs text-fg-muted">
+      {imageIndex + 1} · {t('domainSync.missing')}
+    </span>
+  )
   return (
     <div
       className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg shadow-sm cursor-pointer transition-opacity hover:opacity-90 ${
@@ -126,6 +137,7 @@ export function AgentMessageItem({
   renderBranchControls,
 }: AgentMessageItemProps) {
   const language = useLanguage()
+  const unavailable = useSyncStatus((s) => s.unavailableTasks)
   const setConfirmDialog = useStore((s) => s.setConfirmDialog)
   const setDetailTaskId = useStore((s) => s.setDetailTaskId)
   const setAppMode = useStore((s) => s.setAppMode)
@@ -346,7 +358,7 @@ export function AgentMessageItem({
                       return (
                         <div key={block.key} className="mt-4 w-full min-w-[16rem] max-w-sm rounded-xl bg-fill-subtle border border-dashed border-line p-4 flex min-h-[120px] flex-col items-center justify-center text-fg-faint" onClick={(e) => e.stopPropagation()}>
                           <TrashIcon className="w-6 h-6 mb-2 opacity-50" />
-                          <span className="text-xs">{t('agentMessageItem.imageRemoved')}</span>
+                          <span className="text-xs">{unavailable?.has(block.taskId) ? t('domainSync.missing') : t('agentMessageItem.imageRemoved')}</span>
                         </div>
                       )
                     }

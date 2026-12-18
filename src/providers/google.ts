@@ -136,7 +136,7 @@ async function callGoogleImageApiSingle(
       cache: 'no-store',
       body: JSON.stringify({ contents: [{ role: 'user', parts }], tools, generationConfig: { responseModalities: ['IMAGE'], imageConfig, thinkingConfig } }),
       signal: controller.signal,
-    })
+    }, opts.recording)
     if (!response.ok) throw new Error(maybeAppendStreamingHint(await getApiErrorMessage(response), response.status, streaming))
 
     const collectedImages: Array<{ mime: string; data: string }> = []

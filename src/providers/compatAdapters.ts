@@ -87,7 +87,7 @@ async function callModelImagesApi(opts: CallApiOptions, profile: ApiProfile, out
       cache: 'no-store',
       body: requestBody,
       signal: controller.signal,
-    })
+    }, opts.recording)
     if (!response.ok) throw new Error(await getApiErrorMessage(response))
     const payload = await response.json()
     const taskId = getByPath(payload, 'data.0.task_id') ?? (getByPath(payload, 'data.object') === 'generation.task' ? getByPath(payload, 'data.id') : undefined)

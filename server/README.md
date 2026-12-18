@@ -33,7 +33,7 @@ ASP.NET Core 11 Minimal API 使用 Native AOT 发布。应用在同一个 HTTP �
 
 - `POST /api/auth/login` 接收 JSON 字段 `userName` 和 `password`。验证成功后返回短账号，浏览器通过 HttpOnly、SameSite=Strict 的 Cookie 保持会话。服务端只在内存中保存会话标识与账号，8 小时后或服务重启时失效。
 - `GET /api/auth/session` 返回当前账号。点击顶栏「退出登录」会调用 `POST /api/auth/logout` 撤销会话。
-- 渠道配置、转发和任务接口在未登录时返回 `401`。异步任务仅限提交账号查询和取消。同一浏览器用户配置中的本地图片、历史记录和设置仍由不同域账号共享。
+- 渠道配置、转发、任务和同步接口在未登录时返回 `401`。异步任务仅限提交账号查询和取消。浏览器按域账号分隔历史、图片、草稿和设置，登录前不读取本机历史。
 
 ## 单实例异步转发
 
@@ -166,7 +166,7 @@ node server/scripts/checkGateway.mjs
 
 ## 本机原生发布
 
-从仓库根目录运行 `./server/scripts/publish.sh`。脚本构建前端并发布后端，将前端复制到原生可执行文件旁的 `wwwroot/`。发布目录包含本地 `appsettings.json`，分发前请移除凭据。发布路径按系统和架构区分，Apple Silicon Mac 的启动命令如下。
+从仓库根目录运行 `./server/scripts/publish.sh`。脚本构建前端并发布后端，将前端复制到原生可执行文件旁的 `wwwroot/`。发布包不含本机配置。启动前将部署环境的 `appsettings.json` 放在可执行文件旁，或使用环境变量。发布路径按系统和架构区分，Apple Silicon Mac 的启动命令如下。
 
 ```sh
 ASPNETCORE_URLS=http://127.0.0.1:8080 ./server/artifacts/osx-arm64/Playground.Server
@@ -197,3 +197,63 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/missing
 ```
 
 停止容器时运行 `docker compose -f deploy/nnn/compose.yaml down`。
+
+## 企业云同步
+
+网关版登录后自动启用。普通网页与桌面客户端沿用原有的 S3 和 WebDAV 同步方式。
+
+1. 依次执行 [initApiRecording.sql](sql/initApiRecording.sql) 和 [initCloudSync.sql](sql/initCloudSync.sql)。同步使用 `ConnectionStrings:AIGC`，运行账号需要对 `PlaygroundSyncAccount`、`PlaygroundSyncEntity`、`PlaygroundSyncEntityImage` 和 `PlaygroundImageObject` 具有 SELECT、INSERT、UPDATE 权限。脚本可重复执行。
+2. 配置下文中的 `ApiRecording.Minio`。同步与调用归档共享私有存储桶和账号内的图片对象。关闭 `ApiRecording.Enabled` 只停用调用记录。反向代理需转发 `/api/sync/` 的 GET、POST 和 PUT 请求，支持 100 MiB 文件并保留 `X-Gateway-Binding`。网关本地临时目录需可写。
+3. 同步升级前端与网关。服务重启后重新登录，在「设置 → 云同步」检查状态。登录、回到页面、网络恢复及修改历史后自动同步，失败会重试。多标签页使用当前登录会话校验，换账号时重载工作区。
+4. 使用 [queryCloudSync.sql](sql/queryCloudSync.sql) 查看账号版本、最近任务、逻辑删除与图片复用情况。
+
+新设备最多获取最近 100 个已结束的任务，按任务创建时间与 ID 倒序。画廊和 Agent 图片任务共用这一范围，一个任务里的多张结果图和参考图一起恢复。另取最近 100 个 Agent 会话，保留分支、文字和引用，范围外的图片显示未同步提示。缩略图由浏览器生成。
+
+任务按批次显示，同时最多下载 4 张图片。缺图的任务会重试，其他任务可以先查看。同步保留本机已有记录。对最近 100 条之外的历史，设备凭首次同步取得的记录标识接收变更。该标识只保存在当前账号的同步状态中，不随备份导出。
+
+删除任务、结果图、会话或收藏夹时，同步表标记删除，API 记录和 MinIO 文件保留。清空本机缓存不删除云端历史。用户设置、凭据和草稿只留在本机。旧版未区分账号的浏览器历史不会自动导入。
+
+「设置 → 数据管理」支持原版 ZIP 及分卷备份。导入归当前用户，重复内容按记录和图片去重，冲突和已删除的 ID 会重新分配。导出包含本机所有可用历史和图片，排除账号、设置、调用编号和临时链接。换机前若需保留 100 个任务以外的图片，可先导出完整备份。
+
+## 调用记录与图片归档
+
+网关可按域账号保存模型调用、原始与实发提示词、参数、用量、状态及耗时。记录默认关闭，仅覆盖经过网关的模型请求。图片保存在私有 MinIO 桶，SQL Server 保存文件元数据和每次调用的图片顺序。同一账号下内容相同的文件只保存一份。流式预览和浏览器本地抠图版本不归档。
+
+1. 在 `ConnectionStrings:AIGC` 指向的数据库执行 [initApiRecording.sql](sql/initApiRecording.sql)，可重复执行。给网关账号授予 `dbo.PlaygroundApiRequest`、`dbo.PlaygroundApiRequestImage`、`dbo.PlaygroundImageObject` 三张表的 SELECT、INSERT、UPDATE 权限。
+2. 准备私有桶及专用凭据，授予指定前缀的对象写入和读取权限，确保可通过 HEAD 区分对象存在与缺失。将 MinIO 的访问密钥和私密密钥分别填入 `ApiRecording.Minio.AccessKey` 和 `ApiRecording.Minio.SecretKey`。
+3. 在 `server/appsettings.json` 增加以下配置，限制此文件的读取权限。相对路径从后端可执行文件所在目录解析。请确保网关有写入权限，更新部署时保留暂存目录，避免丢失尚未上传的图片。示例地址使用 HTTP，限可信内网使用。
+4. 确认数据库、存储权限和暂存空间，告知用户提示词与图片的留存范围，再开启记录并重启网关。前端和网关一起升级，刷新页面后获取记录版本。停用时将 `Enabled` 设为 `false` 并重启，保留暂存目录供下次恢复。
+
+```json
+{
+  "ApiRecording": {
+    "Enabled": true,
+    "SpoolPath": "./data/archive",
+    "MaxSpoolBytes": 10737418240,
+    "Minio": {
+      "Endpoint": "http://192.168.1.34:9000",
+      "Bucket": "aigc",
+      "Prefix": "gpt-image-playground/",
+      "Region": "us-east-1",
+      "AccessKey": "<AccessKey>",
+      "SecretKey": "<SecretKey>"
+    }
+  }
+}
+```
+
+供应商仅返回图片链接时，网关自动下载并归档，无需配置域名。支持公网 HTTP（80 端口）和 HTTPS（443 端口）直链，禁止重定向，单文件上限 100 MiB，单次下载超时 180 秒。浏览器跨域下载失败时，当前账号可在 5 分钟内通过网关取回本次已归档的结果。临时链接可能出现在私有暂存文件中，请限制目录访问。
+
+Docker 使用可选的 Compose 覆盖文件，开启记录并将暂存目录保存在命名卷中。MinIO 配置直接读取只读挂载的 `appsettings.json`。
+
+```sh
+docker compose -f deploy/nnn/compose.yaml -f deploy/nnn/compose.recording.yaml up --build -d
+```
+
+### 查询与故障处理
+
+- [queryApiRecording.sql](sql/queryApiRecording.sql) 包含调用明细、每日用量、模型表现、图片明细与复用、失败统计、耗时、空间和归档积压查询。默认查看最近七天的调用，按 UTC 筛选。统计时对 `RunId` 去重得到任务执行次数，对已转发的 `RequestId` 计数得到调用次数。分段轮询和预览不重复计数。
+- 请求主记录写入失败时返回 503，停止转发。已转发请求的结果写库失败时暂存补写。未完成的普通请求超过 15 分钟、供应商异步任务超过一天会标记为 `unknown`，不会自动重发。供应商任务查询限定提交账号及渠道。
+- 生成结果与归档状态分别查看。上传失败后等待 30 秒、2 分钟、10 分钟、30 分钟，之后每小时重试。暂存空间默认 10 GiB，预留部分空间写入状态。空间不足、地址被拒绝或文件无效时检查 `ArchiveError` 和网关日志。
+- 提示词、图片和请求明细持续保留。删除本地图库记录不会删除归档。限制数据库、备份与 MinIO 的访问范围。
+- 执行 `(cd server && dotnet build)` 后，在仓库根目录运行 `node server/scripts/checkRecording.mjs`。验证使用本机模拟域控、数据库、上游和 MinIO，覆盖分段响应、接口映射、归档和重启恢复。追加 `--public-image` 可使用公网图片验证 HTTP 和 HTTPS 下载及各协议的归档。

@@ -17,7 +17,7 @@ export default defineConfig(async (env) => {
     define: { 'import.meta.env.VITE_DOMAIN_LOGIN': JSON.stringify('true') },
     server: {
       host: '127.0.0.1',
-      proxy: { '^/api/(auth|gateway|channels)/': 'http://127.0.0.1:8080' },
+      proxy: { '^/api/(auth|gateway|channels|sync)/': 'http://127.0.0.1:8080' },
       fs: {
         deny: ['**/server/*/**', '**/server/!(gatewayPreset.ts|gatewayFetch.ts)'],
       },

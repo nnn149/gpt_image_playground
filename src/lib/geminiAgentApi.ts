@@ -1,4 +1,4 @@
-import type { ApiProfile, AppSettings, ResponsesOutputItem } from '../types'
+import type { ApiRecordingContext, ApiProfile, AppSettings, ResponsesOutputItem } from '../types'
 import { isGeminiTextModel } from '../domain/image'
 import { isPlainRecord, isRecord } from './isRecord'
 import { t } from '../i18n'
@@ -652,6 +652,7 @@ function createGeminiAgentResponseCollector(opts: {
 }
 
 export async function callGeminiAgentApi(opts: {
+  recording?: ApiRecordingContext
   settings: AppSettings
   profile: ApiProfile
   input: unknown
@@ -691,7 +692,7 @@ export async function callGeminiAgentApi(opts: {
       cache: 'no-store',
       body: JSON.stringify(body),
       signal: controller.signal,
-    })
+    }, opts.recording)
 
     if (!response.ok) {
       const errorMessage = await getApiErrorMessage(response)
@@ -716,6 +717,7 @@ export async function callGeminiAgentApi(opts: {
 }
 
 export async function callGeminiAgentTitleApi(opts: {
+  recording?: ApiRecordingContext
   profile: ApiProfile
   prompt: string
   imageDataUrls?: string[]
@@ -749,7 +751,7 @@ export async function callGeminiAgentTitleApi(opts: {
       cache: 'no-store',
       body: JSON.stringify(body),
       signal: controller.signal,
-    })
+    }, opts.recording)
 
     if (!response.ok) {
       throw new Error(await getApiErrorMessage(response))

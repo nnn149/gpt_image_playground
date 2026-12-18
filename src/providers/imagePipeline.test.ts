@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PARAMS } from '../types'
 import { DEFAULT_SETTINGS } from '../store/settingsSchema'
-import { maybeAppendImageToolDroppedHint, maybeAppendStreamingHint } from './imagePipeline'
+import { type CallApiOptions, callConcurrentImageRequests, maybeAppendImageToolDroppedHint, maybeAppendStreamingHint } from './imagePipeline'
 import { callImageApi } from './registry'
 
 describe('API error hints', () => {
@@ -254,4 +254,13 @@ describe('generated URL downloads', () => {
       remoteOutputs: [{ requestIndex: 1, url: generatedUrl }], failedRequests: [{ requestIndex: 0, error: 'example failure' }],
     })
   })
+})
+
+it('拆分请求保留原始任务的张数与 RunId，各自记录独立序号', async () => {
+  const params = { ...DEFAULT_PARAMS, n: 4 }
+  const recording = { runId: 'run', sourceMode: 'gallery' as const, params, userPrompt: 'test' }
+  const single = vi.fn(async (opts: CallApiOptions) => ({ images: [String(opts.recording?.requestIndex)] }))
+  await callConcurrentImageRequests({ settings: DEFAULT_SETTINGS, prompt: 'test', inputImageDataUrls: [], params, recording }, single)
+  expect(single.mock.calls.map(([opts]) => [opts.recording?.runId, opts.recording?.requestIndex, opts.recording?.params.n, opts.params.n]))
+    .toEqual([0, 1, 2, 3].map((i) => ['run', i, 4, 1]))
 })

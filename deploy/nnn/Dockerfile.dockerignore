@@ -12,3 +12,7 @@ server/obj
 **/*.env
 dev-proxy.config.json
 **/appsettings.json
+**/credentials.json
+**/minio-credentials.json
+server/data/
+deploy/nnn/gateway.env

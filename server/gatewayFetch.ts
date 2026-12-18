@@ -1,6 +1,14 @@
+import type { ApiRecordingContext } from '../src/types'
+import { domainSession } from '../src/lib/domainSession'
 import { apiFetch as directFetch } from '../src/lib/platform'
 
 export * from '../src/lib/platform'
+
+let recordingEnabled = false
+
+export function setRecordingVersion(version: unknown) {
+  recordingEnabled = version === 1
+}
 
 const TASKS = '/api/gateway/tasks'
 
@@ -11,19 +19,36 @@ export function checkSession(response: Response) {
   return response
 }
 
-export async function apiFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+export async function apiFetch(input: string | URL, init: RequestInit = {}, recording?: ApiRecordingContext): Promise<Response> {
   const url = new URL(input, window.location.href)
   if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/channels/')) return directFetch(input, init)
 
-  if (init.method?.toUpperCase() !== 'POST') return checkSession(await directFetch(input, init))
   const headers = new Headers(init.headers)
+  if (domainSession.binding) headers.set('X-Gateway-Binding', domainSession.binding)
+  if (init.method?.toUpperCase() !== 'POST') return checkSession(await directFetch(input, domainSession.binding ? { ...init, headers } : init))
   headers.set('X-Gateway-Async', '1')
-  const submitted = checkSession(await directFetch(input, { ...init, headers }))
+  let body = init.body
+  if (recordingEnabled && recording) {
+    const value = JSON.stringify(recording)
+    if (body instanceof FormData) {
+      const form = new FormData()
+      body.forEach((item, key) => form.append(key, item))
+      form.set('_gatewayContext', value)
+      body = form
+    } else if (typeof body === 'string' && body.startsWith('{')) {
+      // 供应商已序列化 JSON，避免重新解析含有大图的请求。
+      body = '{"_gatewayContext":' + value + (body === '{}' ? '}' : ',' + body.slice(1))
+    }
+    headers.set('X-Gateway-Context', '1')
+  }
+  const submitted = checkSession(await directFetch(input, { ...init, body, headers }))
+  const requestId = submitted.headers.get('X-Gateway-Request-Id')
+  if (requestId) recording?.onRequestId?.(requestId)
   const id = submitted.headers.get('X-Gateway-Task')
   if (submitted.status !== 202 || !id) return submitted
 
   const signal = init.signal
-  const options: RequestInit = { headers: { 'X-Gateway-Task': id }, cache: 'no-store', redirect: 'error' }
+  const options: RequestInit = { headers: { 'X-Gateway-Task': id, ...(domainSession.binding ? { 'X-Gateway-Binding': domainSession.binding } : {}) }, cache: 'no-store', redirect: 'error' }
   let active = true
   const cancel = () => {
     if (!active) return

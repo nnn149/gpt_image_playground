@@ -374,7 +374,7 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, ou
         cache: 'no-store',
         body: formData,
         signal: controller.signal,
-      })
+      }, opts.recording)
     } else {
       const body: Record<string, unknown> = {
         model: profile.model,
@@ -402,7 +402,7 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, ou
         cache: 'no-store',
         body: JSON.stringify(body),
         signal: controller.signal,
-      })
+      }, opts.recording)
     }
 
     if (!response.ok) {
@@ -473,7 +473,7 @@ export async function executeResponsesImageSingle(
       cache: 'no-store',
       body: JSON.stringify(body),
       signal: controller.signal,
-    })
+    }, opts.recording)
 
     if (!response.ok) {
       const errorMessage = await getApiErrorMessage(response)

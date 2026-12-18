@@ -2,6 +2,8 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import * as session from './lib/domainSession'
+import * as domainSync from './runtime/domainSync'
 import App from './App'
 import * as store from './store'
 import * as importLinks from './hooks/useImportLinks'
@@ -23,6 +25,8 @@ it('启动合并遇到本地服务商 ID 冲突时恢复上次预置及其限制
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('fetch', async (url: string) => url === '/api/auth/session' ? new Response('alice') : Response.json([]))
+  await session.initDomainSession()
+  vi.spyOn(domainSync, 'startDomainSync').mockImplementation(() => {})
   const settings = normalizeSettings({
     autoCheckUpdate: false,
     customProviders: [{ ...provider, name: '本地服务商' }],
@@ -58,13 +62,14 @@ it('启动合并遇到本地服务商 ID 冲突时恢复上次预置及其限制
     window.history.replaceState(null, '', url)
     store.useStore.setState(initial, true)
     policy.setPresetConfig(null)
+    session.domainSession.account = ''
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   }
 })
 
-it('HTTP 登录前隐藏工作区并清理链接，登录后只初始化一次，退出后需要重新登录', async () => {
+it('HTTP 登录前隐藏工作区并清理链接，登录和退出时重载账号空间', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -81,6 +86,8 @@ it('HTTP 登录前隐藏工作区并清理链接，登录后只初始化一次�
       : new Response(null, { status: 401 })
   })
   vi.stubGlobal('fetch', fetch)
+  const reload = vi.spyOn(session, 'reloadDomainSession').mockImplementation(() => {})
+  const sync = vi.spyOn(domainSync, 'startDomainSync').mockImplementation(() => {})
   const initial = store.useStore.getState()
   const init = vi.spyOn(store, 'initStore').mockResolvedValue(undefined)
   const prompt = vi.spyOn(importLinks, 'promptImportLink').mockImplementation(() => {})
@@ -119,13 +126,21 @@ it('HTTP 登录前隐藏工作区并清理链接，登录后只初始化一次�
     expect(init).not.toHaveBeenCalled()
     username.value = 'alice'
     await act(async () => submit.click())
+    expect(reload).toHaveBeenCalledOnce()
+    expect(init).not.toHaveBeenCalled()
+    session.domainSession.account = 'alice'
+    await act(async () => root.render(<App key="alice" />))
     expect(init).toHaveBeenCalledOnce()
-    expect(prompt).toHaveBeenCalledWith(new URLSearchParams('apiKey=example&lang=zh'), true)
+    expect(sync).toHaveBeenCalledOnce()
+    expect(prompt).not.toHaveBeenCalled()
     expect(fetch).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({ method: 'POST' }))
     const logout = container.querySelector<HTMLButtonElement>('header button[aria-label="退出登录"]')!
     act(() => logout.click())
     expect(layer.textContent).toContain('alice')
     await act(async () => layer.querySelector<HTMLButtonElement>('.btn-primary')!.click())
+    expect(reload).toHaveBeenCalledTimes(2)
+    session.domainSession.account = ''
+    await act(async () => root.render(<App key="logged-out" />))
     expect(container.querySelector('header')).toBeNull()
     expect(fetch).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' }))
     const nextPassword = container.querySelector<HTMLInputElement>('#password')!
@@ -133,9 +148,9 @@ it('HTTP 登录前隐藏工作区并清理链接，登录后只初始化一次�
     container.querySelector<HTMLInputElement>('#username')!.value = 'alice'
     nextPassword.value = 'test-password'
     await act(async () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
-    expect(container.querySelector('header')).not.toBeNull()
+    expect(reload).toHaveBeenCalledTimes(3)
     expect(init).toHaveBeenCalledOnce()
-    expect(prompt).toHaveBeenCalledOnce()
+    expect(prompt).not.toHaveBeenCalled()
   } finally {
     act(() => root.unmount())
     layer.remove()

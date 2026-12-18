@@ -70,7 +70,7 @@ const binary = resolve(import.meta.dirname, '../bin/Debug/net11.0/Playground.Ser
 const directory = await mockDirectory(dir)
 const child = spawn(binary, ['--urls', 'http://127.0.0.1:0'], {
   cwd: dir,
-  env: { ...process.env, ...directory.env, GatewayTestFixture: file },
+  env: { ...process.env, ...directory.env, GatewayTestFixture: file, ApiRecording__Enabled: 'false' },
   stdio: ['ignore', 'pipe', 'inherit'],
 })
 try {
@@ -120,8 +120,13 @@ try {
   assert.match(cookie, /httponly/i)
   assert.match(cookie, /samesite=strict/i)
   const fetch = (url, init) => globalThis.fetch(url, { ...init, headers: { ...init?.headers, Cookie: cookie.split(';')[0] } })
-  assert.equal(await (await fetch(session)).text(), 'alice')
-  const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer client', 'x-goog-api-key': 'client', Cookie: 'user=test' }
+  const active = await fetch(session)
+  assert.equal(await active.text(), 'alice')
+  const binding = active.headers.get('X-Gateway-Binding')
+  assert.ok(binding)
+  assert.equal((await fetch(origin + '/api/sync/status')).status, 401)
+  assert.equal((await fetch(origin + '/api/sync/status', { headers: { 'X-Gateway-Binding': 'stale' } })).status, 401)
+  const headers = { 'X-Gateway-Binding': binding, 'Content-Type': 'application/json', Authorization: 'Bearer client', 'x-goog-api-key': 'client', Cookie: 'user=test' }
   const post = (path, body) => fetch(base + path, { method: 'POST', headers, body, signal: AbortSignal.timeout(5000) })
   const response = await fetch(config)
   assert.equal(response.headers.get('cache-control'), 'no-store')
@@ -137,6 +142,7 @@ try {
     const req = requests.at(-1)
     assert.equal(req.url, '/v1/models?pageSize=1000')
     assert.equal(req.headers.cookie, undefined)
+    assert.equal(req.headers['x-gateway-binding'], undefined)
     assert.equal(req.headers.authorization, p.provider === 'google' ? undefined : 'Bearer private')
     assert.equal(req.headers['x-goog-api-key'], p.provider === 'google' ? 'private' : undefined)
   }

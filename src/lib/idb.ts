@@ -1,3 +1,5 @@
+import { accountKey, DOMAIN_LOGIN, domainSession } from './domainSession'
+
 const DB_NAME = 'gpt-image-playground'
 // v5：新增 syncState store，避免网页端大量同步元状态撑爆 localStorage 配额
 const DB_VERSION = 5
@@ -32,9 +34,10 @@ export function subscribeDbBlocked(listener: () => void) {
 
 /** 复用同一个连接；其他标签页升级数据库时主动关闭，避免阻塞升级，下次访问再重新打开 */
 export function openDB(): Promise<IDBDatabase> {
+  if (DOMAIN_LOGIN && !domainSession.account) return Promise.reject(new Error('未登录'))
   if (dbPromise) return dbPromise
   dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION)
+    const req = indexedDB.open(accountKey(DB_NAME), DB_VERSION)
     req.onupgradeneeded = () => {
       setBlocked(false)
       const db = req.result

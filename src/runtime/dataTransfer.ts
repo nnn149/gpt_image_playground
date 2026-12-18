@@ -8,9 +8,12 @@ import {
 } from '../lib/presetConfig'
 import {
   getAllTasks, clearTasks as dbClearTasks, getAllAgentConversations, getImage, getAllImageIds,
-  putImage, putImageThumbnail, clearImages, storeImage,
+  putImage, putImageThumbnail, clearImages, storeImage, hashDataUrl, getImageMeta,
 } from '../lib/db'
 import { getExistingImageIds } from '../lib/dbTauri'
+import { DOMAIN_LOGIN } from '../lib/domainSession'
+import { exportDomainHistory, importDomainHistory } from '../lib/domainBackup'
+import { pauseDomainSync } from './domainSync'
 import { t } from '../lib/i18n'
 import { createSettingsErrorDialog, translateSettingsMessage } from '../lib/settingsMessages'
 import { isHttpUrl } from '../providers/imagePipeline'
@@ -247,6 +250,7 @@ export async function clearData(
   options: ClearOptions = { clearConfig: true, clearTasks: true },
 ): Promise<boolean> {
   return runExclusiveDataOperation('clear', async () => {
+    if (DOMAIN_LOGIN) await pauseDomainSync(Boolean(options.clearTasks))
     const { setTasks, clearInputImages, clearMaskDraft, setSettings, setParams, showToast } = useStore.getState()
     // 清空后剩余的批量提示词已没有对应的任务、配置或图片，直接结束批量
     if (useStore.getState().batchProgress) endBatch()
@@ -262,6 +266,11 @@ export async function clearData(
       useStore.setState({
         agentConversations: [],
         activeAgentConversationId: null,
+        ...(DOMAIN_LOGIN && {
+          favoriteCollections: [], defaultFavoriteCollectionId: null,
+          galleryInputDraft: null, agentInputDrafts: {}, selectedTaskIds: [],
+          activeFavoriteCollectionId: null, selectedFavoriteCollectionIds: [],
+        }),
         supportPromptOpen: false,
         supportPromptSkippedForImportedData: false,
         imageSourceUrls: {},
@@ -288,7 +297,7 @@ export async function clearData(
       setParams({ ...DEFAULT_PARAMS })
     }
 
-    if (options.clearTasks || options.clearConfig) {
+    if (!DOMAIN_LOGIN && (options.clearTasks || options.clearConfig)) {
       await resetLocalSyncBaseline({ clearTasks: options.clearTasks, clearConfig: options.clearConfig })
     }
 
@@ -306,7 +315,9 @@ export interface ExportOptions {
 }
 
 export async function exportData(options: ExportOptions = { exportConfig: true, exportTasks: true }) {
+  if (DOMAIN_LOGIN) options = { ...options, exportConfig: false }
   await runExclusiveDataOperation('export', async () => {
+    if (DOMAIN_LOGIN) await pauseDomainSync()
     // 导出全程可取消：网页版放弃后续下载，客户端丢弃正在写入的临时文件
     const signal = startDataProgress('export', true)
     let savedParts = 0
@@ -323,16 +334,15 @@ export async function exportData(options: ExportOptions = { exportConfig: true, 
           : (await getAllImageIds()).filter((id) => referencedImageIds.has(id))
         : []
       const exportedAt = Date.now()
+      const history = { tasks, favoriteCollections, defaultFavoriteCollectionId, agentConversations: exportedAgentConversations }
+      const exported = DOMAIN_LOGIN ? exportDomainHistory(history, imageIds) : history
       const params = {
         options,
         exportedAt,
         settings,
-        tasks,
-        imageTasks: tasks,
-        imageSourceUrls: state.imageSourceUrls,
-        favoriteCollections,
-        defaultFavoriteCollectionId,
-        agentConversations: exportedAgentConversations,
+        ...exported,
+        imageTasks: exported.tasks,
+        imageSourceUrls: DOMAIN_LOGIN ? undefined : state.imageSourceUrls,
       }
       // 进度回调中检查取消，逐张读取时也能及时中断
       const imageSizes = await getExportImageSizes(imageIds, (done) => {
@@ -533,7 +543,9 @@ export async function importData(
   input: File | File[],
   options: ImportOptions = { importConfig: true, importTasks: true },
 ): Promise<boolean> {
+  if (DOMAIN_LOGIN) options = { ...options, importConfig: false }
   return runExclusiveDataOperation('import', async () => {
+    if (DOMAIN_LOGIN) await pauseDomainSync()
     // 只允许在解析备份阶段取消；开始写入后取消会留下半份数据
     const signal = startDataProgress('import', true)
     try {
@@ -577,9 +589,10 @@ export async function importData(
           { sourceLabel: '备份中的配置', checkPresetOnly: true },
         )
       }
-      const importedTasks = selected.flatMap((part) => part.manifest.tasks ?? [])
-      const importedAgentConversations = selected.flatMap((part) => part.manifest.agentConversations ?? [])
-      const hasTaskData = selected.some((part) => part.manifest.tasks != null || part.manifest.imageFiles != null)
+      let importedTasks = selected.flatMap((part) => part.manifest.tasks ?? [])
+      let importedAgentConversations = selected.flatMap((part) => part.manifest.agentConversations ?? [])
+      const hasTaskData = selected.some((part) => part.manifest.tasks != null || part.manifest.imageFiles != null || part.manifest.agentConversations != null)
+      if (DOMAIN_LOGIN && !hasTaskData) throw new ToastError(t('domainSync.invalid'))
 
       // 先关闭取消再检查，确保点了取消就不会进入写入阶段
       setDataProgressCancelable(false)
@@ -590,17 +603,23 @@ export async function importData(
         // 原图和缩略图合并计数，分片交替写入时进度条也只增不减
         const fileTotal = selected.reduce((sum, part) => sum + Object.keys(part.manifest.imageFiles ?? {}).length + Object.keys(part.manifest.thumbnailFiles ?? {}).length, 0)
         let filesDone = 0
+        const imageMaps = selected.map(() => new Map<string, string>())
         for (const [idx, part] of selected.entries()) {
           const readStage = selected.length > 1
             ? () => t('dataProgressDialog.readingBackupFile', { position: idx + 1, itemCount: selected.length })
             : '读取备份'
           updateDataProgress(readStage, filesDone, fileTotal, 'file')
           const { manifest, files: zipFiles } = await readExportZip(new Uint8Array(await part.file.arrayBuffer()))
-          for (const [id, info] of Object.entries(manifest.imageFiles ?? {})) {
+          for (const [originalId, info] of Object.entries(manifest.imageFiles ?? {})) {
             // 先计入当前文件，写到最后一个时进度到 100%
             updateDataProgress('写入图片和缩略图', ++filesDone, fileTotal, 'file')
             const dataUrl = readExportZipFileAsDataUrl(zipFiles, info.path)
             if (!dataUrl) continue
+            const id = DOMAIN_LOGIN ? await hashDataUrl(dataUrl) : originalId
+            if (DOMAIN_LOGIN) {
+              imageMaps[multipart ? 0 : idx].set(originalId, id)
+              if (await getImageMeta(id)) continue
+            }
             await putImage({
               id,
               dataUrl,
@@ -611,7 +630,7 @@ export async function importData(
             })
             cacheImage(id, dataUrl)
             // 备份文件来自外部，只接受 http(s) 链接
-            if (isHttpUrl(info.sourceUrl)) {
+            if (!DOMAIN_LOGIN && isHttpUrl(info.sourceUrl)) {
               const sourceUrl = info.sourceUrl
               useStore.setState((s) => ({ imageSourceUrls: { ...s.imageSourceUrls, [id]: sourceUrl } }))
             }
@@ -620,6 +639,7 @@ export async function importData(
 
           for (const [id, info] of Object.entries(manifest.thumbnailFiles ?? {})) {
             updateDataProgress('写入图片和缩略图', ++filesDone, fileTotal, 'file')
+            if (DOMAIN_LOGIN) continue
             const thumbnailDataUrl = readExportZipFileAsDataUrl(zipFiles, info.path)
             if (!thumbnailDataUrl) continue
             await putImageThumbnail({
@@ -639,17 +659,37 @@ export async function importData(
         }
 
         updateDataProgress('写入任务和会话')
+        let importedFavoriteCollections = selected.flatMap((part) => part.manifest.favoriteCollections ?? [])
+        let importedDefaultIds = selected.map((part) => part.manifest.defaultFavoriteCollectionId)
+        if (DOMAIN_LOGIN) {
+          const current = useStore.getState()
+          importedTasks = []
+          importedAgentConversations = []
+          importedFavoriteCollections = []
+          importedDefaultIds = []
+          const groups = multipart ? [selected] : selected.map((part) => [part])
+          for (const [i, group] of groups.entries()) {
+            const items = await importDomainHistory({
+              tasks: [...current.tasks, ...importedTasks],
+              agentConversations: [...current.agentConversations, ...importedAgentConversations],
+              favoriteCollections: [...current.favoriteCollections, ...importedFavoriteCollections],
+              defaultFavoriteCollectionId: current.defaultFavoriteCollectionId,
+            }, group.map((part) => part.manifest), imageMaps[i])
+            importedTasks.push(...items.tasks)
+            importedAgentConversations.push(...items.agentConversations)
+            importedFavoriteCollections.push(...items.favoriteCollections)
+            importedDefaultIds.push(items.defaultFavoriteCollectionId)
+          }
+        }
         for (const task of importedTasks) {
           await putTask(sanitizeIncomingTask(task))
         }
 
         const tasks = await getAllTasks()
         const state = useStore.getState()
-        const importedFavoriteCollections = selected.flatMap((part) => part.manifest.favoriteCollections ?? [])
         const mergedFavorites = mergeFavoriteCollections(state.favoriteCollections, importedFavoriteCollections)
         const favoriteCollections = mergedFavorites.collections
-        const importedDefaultFavoriteCollectionId = selected
-          .map((part) => part.manifest.defaultFavoriteCollectionId)
+        const importedDefaultFavoriteCollectionId = importedDefaultIds
           .find((id) => id === null || favoriteCollections.some((collection) => collection.id === id))
         const defaultFavoriteCollectionId = mergedFavorites.importedCollections.length
           ? resolveDefaultFavoriteCollectionId(favoriteCollections, importedDefaultFavoriteCollectionId)

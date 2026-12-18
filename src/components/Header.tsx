@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { DOMAIN_LOGIN, domainSession } from '../lib/domainSession'
+import { syncDomainData } from '../runtime/domainSync'
 import { syncCloudData, useStore } from '../store'
 import { setUpdateModalOpen, useReleaseUpdates } from '../hooks/useReleaseUpdates'
 import { useTooltip } from '../hooks/useTooltip'
@@ -122,7 +124,7 @@ export default function Header({ account, onLogout }: { account: string | null, 
 
   const clientTooltip = useTooltip()
 
-  const canDirectSync = !validateSyncConnectionConfig(syncConfig) && hasSyncContentSelected(syncConfig, isPresetConfigOnlyEnabled())
+  const canDirectSync = DOMAIN_LOGIN || (!validateSyncConnectionConfig(syncConfig) && hasSyncContentSelected(syncConfig, isPresetConfigOnlyEnabled()))
 
   const handleQuickSyncClick = () => {
     dismissAllTooltips()
@@ -130,7 +132,8 @@ export default function Header({ account, onLogout }: { account: string | null, 
       setShowSettings(true, 'sync')
       return
     }
-    void syncCloudData({ reason: 'manual' })
+    if (DOMAIN_LOGIN) void syncDomainData(true)
+    else void syncCloudData({ reason: 'manual' })
   }
 
   useEffect(() => {
@@ -329,7 +332,7 @@ export default function Header({ account, onLogout }: { account: string | null, 
                 </ViewportTooltip>
               </div>
             )}
-            {syncConfig.enabled && (
+            {(DOMAIN_LOGIN || syncConfig.enabled) && (
               <TooltipButton
                 tooltip={canDirectSync ? t('common.syncNow') : t('header.setUpCloudSync')}
                 ariaLabel={t('common.cloudSync')}
@@ -367,7 +370,7 @@ export default function Header({ account, onLogout }: { account: string | null, 
                 action: async () => {
                   try {
                     const response = await fetch('/api/auth/logout', {
-                      method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(8000),
+                      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Gateway-Binding': domainSession.binding }, redirect: 'error', signal: AbortSignal.timeout(8000),
                     })
                     if (response.status !== 204) throw new Error(`HTTP ${response.status}`)
                     onLogout()

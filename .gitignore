@@ -13,3 +13,7 @@ src-tauri/data-dir*
 src-tauri/dev-downloads/
 
 /server/appsettings.json
+**/credentials.json
+**/minio-credentials.json
+server/data/
+deploy/nnn/gateway.env

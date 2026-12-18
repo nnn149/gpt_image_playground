@@ -15,6 +15,8 @@ import { useStore } from '../store/state'
 export interface ApplyTaskDomainOptions {
   tasks: TaskRecord[]
   tasksToPut: TaskRecord[]
+  /** 后台同步写入时仍允许生成任务，提交视图前检查期间的变更。 */
+  beforeApply?: () => void
   deletedTaskIds?: string[]
   favoriteCollections: FavoriteCollection[]
   defaultFavoriteCollectionId: string | null
@@ -51,6 +53,7 @@ export async function applyTaskDomainState(options: ApplyTaskDomainOptions): Pro
     await commitTaskDeletion(deletedTaskIds, tasksToWrite, [])
   }
 
+  options.beforeApply?.()
   const finalFavoriteIds = new Set(normalizedFavorites.collections.map((c) => c.id))
   const isValidFavoriteViewId = (id: string | null) => Boolean(id && (id === ALL_FAVORITES_COLLECTION_ID || finalFavoriteIds.has(id)))
   const incomingConversations = options.agentConversations

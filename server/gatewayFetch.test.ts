@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { apiFetch } from './gatewayFetch'
+import { DEFAULT_PARAMS } from '../src/types'
+import { apiFetch, setRecordingVersion } from './gatewayFetch'
 
 const path = '/api/channels/image/images/generations'
 const post = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
@@ -89,5 +90,29 @@ it('仅网关会话失效时返回登录页，上游 401 保留给供应商处�
     expect(expired).toHaveBeenCalledOnce()
   } finally {
     window.removeEventListener('gateway-session-expired', expired)
+  }
+})
+
+it('仅在同源网关声明支持记录时发送原始上下文并关联父请求', async () => {
+  const onRequestId = vi.fn()
+  const context = { sourceMode: 'gallery' as const, runId: 'run', params: DEFAULT_PARAMS, userPrompt: '原词', onRequestId }
+  const fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { headers: { 'X-Gateway-Request-Id': 'rid' } })))
+  vi.stubGlobal('fetch', fetch)
+  await apiFetch(path, post, context)
+  expect(fetch.mock.calls[0][1].body).toBe('{}')
+  setRecordingVersion(1)
+  try {
+    await apiFetch(path, { ...post, body: '{"prompt":"实发"}' }, context)
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ prompt: '实发', _gatewayContext: { userPrompt: '原词', runId: 'run' } })
+    expect(onRequestId).toHaveBeenCalledWith('rid')
+    const body = new FormData()
+    body.append('prompt', '实发')
+    await apiFetch(path, { method: 'POST', body }, context)
+    expect(JSON.parse(fetch.mock.calls[2][1].body.get('_gatewayContext')).userPrompt).toBe('原词')
+    expect(body.has('_gatewayContext')).toBe(false)
+    await apiFetch('https://example.org' + path, post, context)
+    expect(fetch.mock.calls[3][1]).toBe(post)
+  } finally {
+    setRecordingVersion(undefined)
   }
 })

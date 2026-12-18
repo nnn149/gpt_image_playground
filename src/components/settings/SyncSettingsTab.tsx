@@ -12,6 +12,8 @@ import {
   MIN_SYNC_CONCURRENCY,
   validateSyncConnectionConfig,
 } from '../../lib/syncConfig'
+import { DOMAIN_LOGIN, domainSession } from '../../lib/domainSession'
+import { syncDomainData } from '../../runtime/domainSync'
 import { useSyncStatus } from '../../lib/syncStateStorage'
 import { cleanupUnusedCloudImages, clearCloudSyncData, syncCloudData, testCloudSyncConnection, useStore } from '../../store'
 import { BoundedNumberInput } from '../BoundedNumberInput'
@@ -67,7 +69,41 @@ function InfoHint({ text, label }: { text: string; label: string }) {
   )
 }
 
-export default function SyncSettingsTab({ onBeforeSync, onReloadSettings }: SyncSettingsTabProps) {
+function DomainSyncTab() {
+  const language = useLanguage()
+  const sync = useSyncStatus()
+  const busy = useSettingsDataTransfer((s) => s.mode !== null)
+  const status = sync.syncing ? t('domainSync.syncing') : sync.failed ? t('domainSync.retry')
+    : sync.pending || !sync.lastSyncAt ? t('domainSync.pending') : t('domainSync.success')
+  return (
+    <div className={`${SETTING_CARD_CLASS} space-y-4`}>
+      <h4 className="flex items-center gap-2 text-sm font-bold text-fg">
+        <CloudSyncIcon className="h-4 w-4" />
+        {t('domainSync.title')}
+      </h4>
+      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm text-fg-body">
+        <dt className="text-fg-muted">{t('domainSync.account')}</dt>
+        <dd className="break-all">{domainSession.account}</dd>
+        <dt className="text-fg-muted">{t('domainSync.status')}</dt>
+        <dd role="status" className={sync.failed ? 'text-tone-red' : ''}>{status}</dd>
+        <dt className="text-fg-muted">{t('domainSync.last')}</dt>
+        <dd>{sync.lastSyncAt ? formatSyncTime(sync.lastSyncAt, language) : t('domainSync.never')}</dd>
+      </dl>
+      <p className="text-xs leading-relaxed text-fg-muted">{t('domainSync.range')}</p>
+      <p className="text-xs leading-relaxed text-fg-muted">{t('domainSync.private')}</p>
+      <button className={SETTING_BLOCK_BUTTON_CLASS} disabled={busy || sync.syncing} onClick={() => void syncDomainData(true)}>
+        {sync.syncing && <SpinnerIcon className="h-4 w-4 animate-spin" />}
+        {t('common.syncNow')}
+      </button>
+    </div>
+  )
+}
+
+export default function SyncSettingsTab(props: SyncSettingsTabProps) {
+  return DOMAIN_LOGIN ? <DomainSyncTab /> : <PersonalSyncTab {...props} />
+}
+
+function PersonalSyncTab({ onBeforeSync, onReloadSettings }: SyncSettingsTabProps) {
   const language = useLanguage()
   const syncConfig = useStore((s) => s.syncConfig)
   const setSyncConfig = useStore((s) => s.setSyncConfig)

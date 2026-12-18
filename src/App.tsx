@@ -1,5 +1,7 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
+import { DOMAIN_LOGIN, domainSession, reloadDomainSession } from './lib/domainSession'
+import { startDomainSync } from './runtime/domainSync'
 import { initStore, setPresetImportedSettings, syncCloudData, useStore } from './store'
 import { isPresetConfigOnlyEnabled } from './lib/presetConfig'
 import { hasSyncContentSelected, validateSyncConnectionConfig } from './lib/syncConfig'
@@ -161,8 +163,6 @@ function WorkspaceEffects({ startupImportDone }: { startupImportDone: boolean })
   return null
 }
 
-const DOMAIN_LOGIN = import.meta.env.VITE_DOMAIN_LOGIN === 'true'
-
 export default function App() {
   useAppFonts()
   useColorMode()
@@ -174,31 +174,10 @@ export default function App() {
   const privacyModeEpoch = useStore((s) => s.privacyModeEpoch)
   const settingsModalEpoch = useStore((s) => s.settingsModalEpoch)
   const [startupImportDone, setStartupImportDone] = useState(false)
-  const [account, setAccount] = useState<string | null>(null)
+  const account = DOMAIN_LOGIN ? domainSession.account : null
   const loggedIn = !DOMAIN_LOGIN || Boolean(account)
   const started = useRef(false)
   const pendingImport = useRef<URLSearchParams | null>(null)
-
-  useEffect(() => {
-    if (!DOMAIN_LOGIN) return
-    let active = true
-    const expired = () => setAccount('')
-    window.addEventListener('gateway-session-expired', expired)
-    void fetch('/api/auth/session', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) })
-      .then(async (response) => {
-        const name = response.ok && response.headers.get('content-type')?.startsWith('text/plain') ? await response.text() : ''
-        if (active) setAccount(name)
-      })
-      .catch((err) => {
-        if (!active) return
-        console.warn('无法读取登录状态：', err)
-        setAccount('')
-      })
-    return () => {
-      active = false
-      window.removeEventListener('gateway-session-expired', expired)
-    }
-  }, [])
 
   useEffect(() => {
     if (started.current) return
@@ -251,7 +230,7 @@ export default function App() {
         }
         const state = useStore.getState()
         if (
-          state.syncConfig.enabled
+          !DOMAIN_LOGIN && state.syncConfig.enabled
           && state.syncConfig.autoSyncOnStartup
           && !state.confirmDialog
           && !validateSyncConnectionConfig(state.syncConfig)
@@ -268,6 +247,7 @@ export default function App() {
       .finally(() => {
         // 不等待用户确认，客户端的剪贴板和 deep link 监听依赖它
         setStartupImportDone(true)
+        if (DOMAIN_LOGIN) startDomainSync()
       })
   }, [loggedIn])
 
@@ -282,14 +262,14 @@ export default function App() {
     return () => document.removeEventListener('dragstart', preventPageImageDrag)
   }, [])
 
-  if (!loggedIn) return account === null ? null : <LoginPage onLogin={setAccount} />
+  if (!loggedIn) return <LoginPage onLogin={() => reloadDomainSession()} />
 
   // 进入隐私模式时重新挂载带有内部弹窗或菜单的组件，直接丢弃其中未保存的内容
   return (
     <>
       <WorkspaceEffects startupImportDone={startupImportDone} />
       <div data-page-scroll>
-        <Header account={account} onLogout={() => setAccount('')} />
+        <Header account={account} onLogout={() => reloadDomainSession()} />
         {appMode === 'agent' ? (
           <AgentWorkspace />
         ) : (

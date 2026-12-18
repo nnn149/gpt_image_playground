@@ -1,18 +1,19 @@
 import type { AgentConversation, TaskRecord, StoredImage, StoredImageThumbnail } from '../types'
 import { dbTransaction, openDB, STORE_AGENT_CONVERSATIONS, STORE_IMAGES, STORE_SYNC_STATE, STORE_TASKS, STORE_THUMBNAILS } from './idb'
-import { disableBlobStorage, fromImageRecord, fromThumbnailRecord, getStoredImageRecord, getStoredThumbnailRecord, toImageRecord, toThumbnailRecord, type StoredImageRecord } from './imageBlob'
+import { payloadToDataUrl } from './dbTauri'
+import { blobStorageEnabled, disableBlobStorage, fromImageRecord, fromThumbnailRecord, getStoredImageRecord, getStoredThumbnailRecord, toImageRecord, toThumbnailRecord, type StoredImageRecord } from './imageBlob'
 
 // 浏览器拒绝保存 Blob 时（旧版 Safari 报 UnknownError，部分隐私模式报 DataCloneError）改存原始字符串，之后本次会话都存字符串；
 // 其他错误（空间不足、连接关闭等）与 Blob 无关，照常抛出
 const BLOB_REJECTED_ERRORS = new Set(['DataCloneError', 'UnknownError'])
 
-async function putWithBlobFallback(storeName: string, original: object, record: object): Promise<IDBValidKey> {
+async function putWithBlobFallback(storeName: string, original: object | (() => object), record: object): Promise<IDBValidKey> {
   try {
     return await dbTransaction(storeName, 'readwrite', (s) => s.put(record))
   } catch (err) {
     if (record === original || !BLOB_REJECTED_ERRORS.has((err as Error | null)?.name ?? '')) throw err
     disableBlobStorage(err)
-    return dbTransaction(storeName, 'readwrite', (s) => s.put(original))
+    return dbTransaction(storeName, 'readwrite', (s) => s.put(typeof original === 'function' ? original() : original))
   }
 }
 
@@ -149,6 +150,13 @@ export async function getAllImageIds(opts?: { includeThumbnails?: boolean }): Pr
   const stores = opts?.includeThumbnails ? [STORE_IMAGES, STORE_THUMBNAILS] : [STORE_IMAGES]
   const keys = await Promise.all(stores.map((store) => dbTransaction(store, 'readonly', (s) => s.getAllKeys())))
   return [...new Set(keys.flat().map(String))]
+}
+
+/** 下载的二进制直接写入 IndexedDB，仅在浏览器拒绝 Blob 时编码为字符串。 */
+export function putImageBytes(image: Omit<StoredImage, 'dataUrl'>, mime: string, bytes: Uint8Array<ArrayBuffer>) {
+  const fallback = () => ({ ...image, dataUrl: payloadToDataUrl(mime, bytes) })
+  if (!blobStorageEnabled) return dbTransaction(STORE_IMAGES, 'readwrite', (s) => s.put(fallback()))
+  return putWithBlobFallback(STORE_IMAGES, fallback, { ...image, blob: new Blob([bytes], { type: mime }) })
 }
 
 export function putImage(image: StoredImage): Promise<IDBValidKey> {

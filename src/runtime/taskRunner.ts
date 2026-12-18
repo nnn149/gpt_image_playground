@@ -1,4 +1,5 @@
-import type { ApiProfile, AppSettings, InputImage, TaskRecord } from '../types'
+import type { ApiProfile, AppSettings, InputImage, TaskRecord, TaskParams } from '../types'
+import { recordingId } from '../lib/recording'
 import { createSettingsForApiProfile, getActiveApiProfile, normalizeSettings } from '../store/settingsSchema'
 import { getCustomProviderDefinition, getProfileById, splitModelList, validateApiProfile } from '../providers/profileConfig'
 import { isPresetConfigOnlyEnabled, isPresetProfile } from '../lib/presetConfig'
@@ -229,6 +230,7 @@ export async function submitTask(options: { allowFullMask?: boolean; useCurrentA
   // 命令行提交与当前界面无关，不加入收藏夹
   const saveToFavorite = !input && normalizedSettings.saveTasksToActiveFavoriteCollection
   const taskIds: string[] = []
+  const recordingBatchId = batchId ? recordingId() : undefined
   const startTask = async (taskPrompt: string) => {
     // 按点击提交时所在的收藏夹页决定；创建时该收藏夹已被删除则加入默认收藏夹
     const favoritePatch = saveToFavorite
@@ -241,6 +243,7 @@ export async function submitTask(options: { allowFullMask?: boolean; useCurrentA
       : null
     const task = createRunningTask(activeProfile, prepared, {
       id: genId(),
+      runId: recordingId(),
       prompt: taskPrompt,
       createdAt: Date.now(),
       inputImageIds: taskInputImages.map((i) => i.id),
@@ -254,7 +257,7 @@ export async function submitTask(options: { allowFullMask?: boolean; useCurrentA
     await putTask(task)
     if (activeBatch && activeBatch.id === batchId) activeBatch.taskIds.add(task.id)
     taskIds.push(task.id)
-    executeTask(task.id, activeProfile, requestSettings, prepared, inputImageUrls)
+    executeTask(task.id, activeProfile, requestSettings, prepared, inputImageUrls, input?.prepared.params ?? state.params, recordingBatchId)
     return task.id
   }
 
@@ -350,7 +353,7 @@ export function stopBatchPrompts() {
   useStore.getState().showToast(t('taskRunner.batchStoppedAfterSubmittingOfPromptsStarted', { started: progress.started, count: progress.total }), 'info')
 }
 
-async function executeTask(taskId: string, activeProfile: ApiProfile, requestSettings: AppSettings, prepared: ReturnType<typeof prepareImageRequest>, inputImageUrls: (string | null)[]) {
+async function executeTask(taskId: string, activeProfile: ApiProfile, requestSettings: AppSettings, prepared: ReturnType<typeof prepareImageRequest>, inputImageUrls: (string | null)[], clientParams: TaskParams, batchId?: string, retryOfRunId?: string) {
   const task = useStore.getState().tasks.find((t) => t.id === taskId)
   if (!task) return
   const execution = Symbol(taskId)
@@ -382,6 +385,10 @@ async function executeTask(taskId: string, activeProfile: ApiProfile, requestSet
       : task.prompt
 
     const result = await callImageApi({
+      recording: {
+        runId: task.runId!, batchId, retryOfRunId, clientTaskId: taskId,
+        userPrompt: task.prompt, params: clientParams, sourceMode: task.sourceMode ?? 'gallery',
+      },
       settings: requestSettings,
       prepared,
       signal: requestController.signal,
@@ -514,6 +521,7 @@ export async function retryTask(task: TaskRecord) {
     : null
   const newTask = createRunningTask(activeProfile, prepared, {
     id: taskId,
+    runId: recordingId(),
     prompt: source.prompt,
     createdAt: overwrite ? source.createdAt : startedAt,
     startedAt,
@@ -540,7 +548,7 @@ export async function retryTask(task: TaskRecord) {
     ])
   }
 
-  executeTask(taskId, activeProfile, createSettingsForApiProfile(settings, activeProfile), prepared, inputImageUrls)
+  executeTask(taskId, activeProfile, createSettingsForApiProfile(settings, activeProfile), prepared, inputImageUrls, { ...source.params, ...source.searchPreferences }, undefined, source.runId)
 }
 
 export async function reuseConfig(task: TaskRecord) {

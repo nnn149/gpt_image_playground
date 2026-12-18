@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-internal sealed partial class GatewayConfig(GatewayDatabase database, ILogger<GatewayConfig> logger)
+internal sealed partial class GatewayConfig(GatewayDatabase database, ApiRecording recording, ILogger<GatewayConfig> logger)
 {
   private static readonly string[] PublicProfileFields =
   [
@@ -23,6 +23,7 @@ internal sealed partial class GatewayConfig(GatewayDatabase database, ILogger<Ga
     var bytes = new ArrayBufferWriter<byte>();
     using var json = new Utf8JsonWriter(bytes);
     json.WriteStartObject();
+    if (recording.Enabled) json.WriteNumber("recordingVersion", 1);
     json.WriteStartArray("profiles");
     foreach (var channel in snapshot.Channels.Values)
     {

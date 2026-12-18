@@ -1,6 +1,9 @@
 import { create } from 'zustand'
 import { getSyncStateRecord, putSyncStateRecord } from './db'
+import { dbTransaction, STORE_SYNC_STATE } from './idb'
+import { historyKey, type HistoryKey } from './domainHistory'
 import { isRecord } from './isRecord'
+import { DOMAIN_LOGIN } from './domainSession'
 import { isTauri } from './platform'
 import { createEmptyBaseline, nextHlc, parseHlc, type SyncBaseline, type SyncImageMeta } from './syncModel'
 
@@ -30,6 +33,9 @@ export interface LocalSyncState {
 
 export interface SyncStatusSnapshot {
   syncing: boolean
+  unavailableTasks?: Set<string>
+  pending?: boolean
+  failed?: boolean
   scopeKey: string
   lastSyncAt: number | null
   lastSyncSummary: string | null
@@ -56,7 +62,7 @@ export function generateSyncId(): string {
 }
 
 function readLegacyLocalStorage(): string | null {
-  if (isTauri) return null
+  if (isTauri || DOMAIN_LOGIN) return null
   try {
     return window.localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY)
   } catch {
@@ -65,7 +71,7 @@ function readLegacyLocalStorage(): string | null {
 }
 
 function removeLegacyLocalStorage() {
-  if (isTauri) return
+  if (isTauri || DOMAIN_LOGIN) return
   try {
     window.localStorage.removeItem(LEGACY_LOCAL_STORAGE_KEY)
   } catch {
@@ -272,6 +278,26 @@ export function saveLocalSyncState(state: LocalSyncState): Promise<void> {
 export function recordSyncDeletion(entityType: SyncDeleteEntityType, ids: Iterable<string>): Promise<void> {
   const uniqueIds = Array.from(new Set(ids)).filter(Boolean)
   if (!uniqueIds.length) return Promise.resolve()
+  if (DOMAIN_LOGIN) {
+    if (entityType === 'profiles' || entityType === 'customProviders') return Promise.resolve()
+    const type = { tasks: 'task', agentConversations: 'conversation', favoriteCollections: 'favoriteCollection' } as const
+    return enqueueStateTask(async () => {
+      try {
+        await dbTransaction(STORE_SYNC_STATE, 'readwrite', (store) => {
+          let req: IDBRequest<IDBValidKey>
+          for (const id of uniqueIds) {
+            const item: HistoryKey = { type: type[entityType], id }
+            req = store.put(item, 'delete:' + historyKey(item))
+          }
+          return req!
+        })
+        window.dispatchEvent(new Event('domain-sync-delete'))
+      } catch (err) {
+        useSyncStatus.setState({ failed: true, pending: true })
+        console.warn('保存删除标记失败', err)
+      }
+    })
+  }
   return enqueueStateTask(async () => {
     try {
       const { raw } = await readRaw(true)

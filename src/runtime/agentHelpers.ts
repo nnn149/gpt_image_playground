@@ -1,4 +1,4 @@
-import type { AgentConversation, AgentRound, ApiProfile, AppSettings, ResponsesOutputItem, TaskRecord } from '../types'
+import type { ApiRecordingContext, AgentConversation, AgentRound, ApiProfile, AppSettings, ResponsesOutputItem, TaskRecord } from '../types'
 import { useStore, genId, preparingAgentConversations } from '../store/state'
 import { getPersistableTask, putTask } from '../store/persistence'
 import { updateTaskInStore } from '../store/helpers'
@@ -209,6 +209,7 @@ export async function generateAgentConversationTitle(
   requestSettings: AppSettings,
   activeProfile: ApiProfile,
   fallbackTitle: string,
+  recording?: ApiRecordingContext,
 ) {
   useStore.setState((state) => {
     const next = { ...state.agentGeneratingTitleIds, [conversationId]: true as const }
@@ -217,8 +218,9 @@ export async function generateAgentConversationTitle(
   try {
     const imageDataUrls = await readAgentImageDataUrls(inputImageIds)
     const title = usesNativeGeminiTextApi(activeProfile)
-      ? await callGeminiAgentTitleApi({ profile: activeProfile, prompt, imageDataUrls })
+      ? await callGeminiAgentTitleApi({ recording, profile: activeProfile, prompt, imageDataUrls })
       : await callAgentConversationTitleApi({
+          recording,
           settings: requestSettings,
           profile: activeProfile,
           prompt,

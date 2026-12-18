@@ -7,8 +7,9 @@ internal sealed partial class GatewayProxy
   private int taskCount;
   private long reservedBytes;
 
-  private sealed class GatewayTask(string owner)
+  private sealed class GatewayTask(string owner, ApiCall? call)
   {
+    public readonly ApiCall? Call = call;
     public readonly string Owner = owner;
     public readonly CancellationTokenSource Stop = new(IdleTimeout);
     public readonly Pipe Body = new(new PipeOptions(pauseWriterThreshold: 2 * 1024 * 1024, resumeWriterThreshold: 1024 * 1024));
@@ -37,10 +38,10 @@ internal sealed partial class GatewayProxy
     }
   }
 
-  private string StartTask(HttpRequestMessage outbound, string channel, long bytes, string owner)
+  private string StartTask(HttpRequestMessage outbound, string channel, long bytes, string owner, ApiCall? call)
   {
-    var id = Guid.NewGuid().ToString("N");
-    var task = new GatewayTask(owner);
+    var id = (call?.TaskGuid ?? Guid.NewGuid()).ToString("N");
+    var task = new GatewayTask(owner, call);
     lock (tasks) tasks.Add(id, task);
     task.Stop.Token.Register(() =>
     {
@@ -63,14 +64,18 @@ internal sealed partial class GatewayProxy
     {
       try
       {
-        using var upstream = await SendAsync(outbound, channel, task.Headers, timeout.Token);
+        using var upstream = await SendAsync(outbound, channel, task.Headers, task.Call, timeout.Token);
         task.Status = (int)upstream.StatusCode;
         // 浏览器读取较慢时暂停上游读取，避免缓存整张图片。
-        await upstream.Content.CopyToAsync(task.Body.Writer.AsStream(), timeout.Token);
+        if (task.Call != null)
+          await task.Call.RelayAsync(upstream, task.Body.Writer.AsStream(), false, timeout.Token);
+        else await upstream.Content.CopyToAsync(task.Body.Writer.AsStream(), timeout.Token);
         await task.Body.Writer.CompleteAsync();
       }
       catch (Exception err)
       {
+        if (task.Call != null)
+          await task.Call.EndAsync(task.Call.StopReason ?? (timeout.IsCancellationRequested ? "timed_out" : "failed"));
         if (!task.Stop.IsCancellationRequested)
           logger.LogWarning("渠道 {ChannelId} 的异步请求失败（{ErrorType}）", channel, err.GetType().Name);
         await task.Body.Writer.CompleteAsync(new IOException("上游请求失败", err));
@@ -107,6 +112,7 @@ internal sealed partial class GatewayProxy
     }
     if (cancel)
     {
+      if (task.Call != null) task.Call.StopReason = "cancelled";
       task.Stop.Cancel();
       response.StatusCode = StatusCodes.Status204NoContent;
       return;
@@ -141,6 +147,7 @@ internal sealed partial class GatewayProxy
     }
     catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
     {
+      if (task.Call != null) task.Call.StopReason = "cancelled";
       task.Stop.Cancel();
     }
     catch (IOException)

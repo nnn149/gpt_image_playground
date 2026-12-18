@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import 'streamdown/styles.css'
 import 'katex/dist/katex.min.css'
 import './index.css'
+import { DOMAIN_LOGIN, initDomainSession } from './lib/domainSession'
 import { getAppBase } from './lib/appBase'
 import { getProxySetting } from './lib/networkProxy'
 import { installBrowserBehaviorGuards, installExternalLinkHandler, isTauri, TITLEBAR_HEIGHT } from './lib/platform'
@@ -50,6 +51,7 @@ if (!isTauri && 'serviceWorker' in navigator) {
 
 // store 在模块加载时就会同步完成 persist hydration，因此 App（以及它引入的 store）必须在客户端设置读入内存之后才动态加载
 async function start() {
+  if (DOMAIN_LOGIN) await initDomainSession()
   if (isTauri) {
     await loadTauriStorage()
     void installTauriStorageFlush().catch((err) => console.error('注册关闭前保存失败：', err))

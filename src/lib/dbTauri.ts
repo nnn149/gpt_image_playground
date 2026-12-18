@@ -249,6 +249,10 @@ export function getAllImageIds(opts?: { includeThumbnails?: boolean }): Promise<
   return call('image_ids', opts?.includeThumbnails ? { includeThumbnails: true } : undefined)
 }
 
+export function putImageBytes(image: Omit<StoredImage, 'dataUrl'>, mime: string, bytes: Uint8Array<ArrayBuffer>) {
+  return putImage({ ...image, dataUrl: payloadToDataUrl(mime, bytes) })
+}
+
 export async function putImage(image: StoredImage): Promise<IDBValidKey> {
   await putFile('image_put', image.id, image.dataUrl, {
     width: image.width,

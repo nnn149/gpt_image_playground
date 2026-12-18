@@ -1,5 +1,6 @@
 import { invoke, isTauri as detectTauri } from '@tauri-apps/api/core'
 import { openUrl } from '@tauri-apps/plugin-opener'
+import type { ApiRecordingContext } from '../types'
 
 export const isTauri = detectTauri()
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform)
@@ -30,7 +31,7 @@ const abandonedBodies = isTauri ? new FinalizationRegistry<string>(cancelRequest
  * 错误与浏览器 fetch 语义一致：取消时抛 signal.reason（AbortError），其余抛 TypeError，
  * 其中连接阶段的错误为 FetchConnectError，读取响应体时的断流是普通 TypeError，不会被当作“请求立即失败”
  */
-export async function apiFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+export async function apiFetch(input: string | URL, init: RequestInit = {}, _recording?: ApiRecordingContext): Promise<Response> {
   // data:、blob: 和相对地址继续走原生 fetch；每次调用时读取 globalThis.fetch，测试会替换它
   if (!isTauri || !/^https?:\/\//i.test(String(input))) return globalThis.fetch(input, init)
 

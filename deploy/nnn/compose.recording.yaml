@@ -1,0 +1,9 @@
+services:
+  app:
+    environment:
+      ApiRecording__Enabled: "true"
+      ApiRecording__SpoolPath: ./data/archive
+    volumes:
+      - archive:/app/data/archive
+volumes:
+  archive:

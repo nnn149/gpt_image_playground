@@ -19,5 +19,6 @@ COPY --from=backend /app/publish/ ./
 COPY --from=frontend /src/dist/ ./wwwroot/
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
+RUN mkdir -p /app/data/archive && chown "$APP_UID" /app/data/archive && chmod 700 /app/data/archive
 USER $APP_UID
 ENTRYPOINT ["/app/Playground.Server"]

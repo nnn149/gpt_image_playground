@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 
-internal sealed class GatewayDatabase(IConfiguration configuration)
+internal sealed partial class GatewayDatabase(IConfiguration configuration)
 {
   private SqlConnection CreateConnection()
   {

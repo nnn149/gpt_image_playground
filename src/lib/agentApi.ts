@@ -1,4 +1,4 @@
-import type { ApiProfile, AppSettings, ImageSearchGrounding, ResponsesApiResponse, ResponsesOutputItem, TaskParams } from '../types'
+import type { ApiRecordingContext, ApiProfile, AppSettings, ImageSearchGrounding, ResponsesApiResponse, ResponsesOutputItem, TaskParams } from '../types'
 import { isRecord } from './isRecord'
 import { t } from '../i18n'
 import { DEFAULT_SETTINGS, normalizeAgentMaxToolRounds } from '../store/settingsSchema'
@@ -604,6 +604,7 @@ export function sanitizeInputForResponsesApi(input: unknown): unknown {
 }
 
 export async function callAgentResponsesApi(opts: {
+  recording?: ApiRecordingContext
   settings: AppSettings
   profile: ApiProfile
   referenceCount?: number
@@ -646,7 +647,7 @@ export async function callAgentResponsesApi(opts: {
       cache: 'no-store',
       body: JSON.stringify(body),
       signal: controller.signal,
-    })
+    }, opts.recording)
 
     if (!response.ok) {
       const errorMessage = await getApiErrorMessage(response)
@@ -678,6 +679,7 @@ export async function callAgentResponsesApi(opts: {
 }
 
 export async function callAgentConversationTitleApi(opts: {
+  recording?: ApiRecordingContext
   settings: AppSettings
   profile: ApiProfile
   prompt: string
@@ -710,7 +712,7 @@ export async function callAgentConversationTitleApi(opts: {
       cache: 'no-store',
       body: JSON.stringify(body),
       signal: controller.signal,
-    })
+    }, opts.recording)
 
     if (!response.ok) {
       throw new Error(await getApiErrorMessage(response))
@@ -736,6 +738,7 @@ export interface BatchImageCallResult {
 
 /** 通过 Responses API 并发生成批量子项中的单张图片 */
 export async function callBatchImageSingle(opts: {
+  recording?: ApiRecordingContext
   settings?: AppSettings
   profile: ApiProfile
   prepared?: ReturnType<typeof prepareImageApiRequest>
@@ -767,6 +770,7 @@ export async function callBatchImageSingle(opts: {
         prompt,
         params: prepared.params,
         prepared,
+        recording: opts.recording,
         inputImageDataUrls: referenceImageDataUrls,
         maskDataUrl: opts.maskDataUrl,
         signal,

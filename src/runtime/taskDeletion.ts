@@ -1,4 +1,5 @@
 import type { AgentConversation, TaskRecord, RemoteImageOutput } from '../types'
+import { DOMAIN_LOGIN } from '../lib/domainSession'
 import { getAgentTaskImageSlots, setAgentRoundOutputTaskIds } from '../lib/agentImageReferences'
 import {
   deleteAgentRoundFromConversation, getAgentConversationTaskIds, getAgentRoundDeletionTaskIds, getAgentRoundSubtreeIds,
@@ -211,7 +212,7 @@ export async function removeTaskOutput(taskId: string, output: { imageId: string
     if (revisedPromptByImage) delete revisedPromptByImage[imageId]
   }
   // 失败槽位没有生成图片，不占历史图号
-  const agentOutput = task.agentConversationId || useStore.getState().agentConversations.some((conversation) =>
+  const agentOutput = DOMAIN_LOGIN || task.agentConversationId || useStore.getState().agentConversations.some((conversation) =>
     conversation.rounds.some((round) => round.outputTaskIds.includes(taskId)))
   const historySlots = agentOutput && index >= 0 ? getAgentTaskImageSlots(task) : []
   let liveIndex = 0
