@@ -3,10 +3,47 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import * as settingsActions from '../lib/settingsActions'
 import { useStore } from '../store'
 import SettingsModal from './SettingsModal'
 
-it('switches the open settings dialog and keeps the active API profile', () => {
+it('默认显示习惯配置，隐藏的标签无法通过导航或跳转请求打开', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const initial = useStore.getState()
+
+  try {
+    act(() => {
+      initial.setSettings({ language: 'zh-CN' })
+      initial.setShowSettings(true)
+      root.render(<SettingsModal />)
+    })
+    const tabs = () => Array.from(container.querySelectorAll('nav button'), (tab) => tab.textContent)
+    const selected = () => container.querySelector('nav button.raised')?.textContent
+    expect(tabs()).toEqual(['习惯配置', '外观配置', '云同步', '数据管理'])
+    expect(selected()).toBe('习惯配置')
+    act(() => initial.setSettings({ language: 'en' }))
+    expect(tabs()).toEqual(['Preferences', 'Appearance', 'Cloud sync', 'Data management'])
+    for (const tab of ['api', 'agent', 'about'] as const) {
+      act(() => initial.setShowSettings(true, 'appearance'))
+      expect(selected()).toBe('Appearance')
+      act(() => initial.setShowSettings(true, tab))
+      expect(selected()).toBe('Preferences')
+      expect(container.querySelector('[aria-label="API URL"]')).toBeNull()
+    }
+  } finally {
+    act(() => root.unmount())
+    initial.setSettings({ language: initial.settings.language })
+    useStore.setState(initial, true)
+    localStorage.clear()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('switches language and keeps the active profile when API configuration is visible', () => {
+  const visible = settingsActions.isSettingsTabVisible
+  const visibility = vi.spyOn(settingsActions, 'isSettingsTabVisible').mockImplementation((tab) => tab === 'api' || visible(tab))
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const container = document.createElement('div')
   container.id = 'app-dialogs'
@@ -17,7 +54,7 @@ it('switches the open settings dialog and keeps the active API profile', () => {
   try {
     act(() => {
       useStore.getState().setSettings({ language: 'zh-CN' })
-      useStore.getState().setShowSettings(true)
+      useStore.getState().setShowSettings(true, 'api')
       root.render(<SettingsModal />)
     })
     const checkTabSizers = () => {
@@ -116,6 +153,7 @@ it('switches the open settings dialog and keeps the active API profile', () => {
     expect(persistedStock()).toMatchObject({ id: stockId, name: '默认' })
   } finally {
     act(() => root.unmount())
+    visibility.mockRestore()
     container.remove()
     useStore.setState(initial, true)
     localStorage.clear()

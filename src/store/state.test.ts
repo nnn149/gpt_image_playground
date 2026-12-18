@@ -946,7 +946,7 @@ it.each([
   ['xai', 'images', 'grok-imagine-image-2.0'],
   ['bytedance', 'images', 'doubao-seedream-5-5-260825'],
   ['new-api', 'responses', 'gemini-3-pro'],
-] as const)('off 模式下 %s (%s / %s) 切入 Agent 时引导切换混合模式并直达 Agent 配置页', (provider, apiMode, model) => {
+] as const)('off 模式下 %s (%s / %s) 切入 Agent 时说明限制，不打开隐藏配置页', (provider, apiMode, model) => {
   const profile = createDefaultOpenAIProfile({
     id: `p-${provider}`,
     provider,
@@ -966,18 +966,17 @@ it.each([
   const dialog = useStore.getState().confirmDialog
   expect(useStore.getState().appMode).toBe('gallery')
   expect(dialog?.title).toBe('当前配置不支持原生 Agent 模式')
-  expect(dialog?.message).toContain('设置 → Agent 配置')
-  expect(dialog?.message).toContain('混合')
-  expect(dialog?.message).toContain('文本模型配置驱动当前图像模型')
-  expect(dialog?.confirmText).toBe('前往 Agent 配置')
+  expect(dialog?.message).not.toContain('设置 →')
+  expect(dialog?.confirmText).toBe('我知道了')
+  expect(dialog?.showCancel).toBe(false)
   dialog?.action?.()
-  expect(setShowSettings).toHaveBeenCalledWith(true, 'agent')
+  expect(setShowSettings).not.toHaveBeenCalled()
 })
 
 it('off 模式下多模型配置与 Google 文本配置切入 Agent 时按实际选中模型给出准确弹窗与引导', () => {
   const setShowSettings = vi.fn()
 
-  // new-api 多模型配置选中 gemini-3-pro：弹出不支持原生 Agent 引导并直达 agent 页签
+  // new-api 多模型配置选中 gemini-3-pro：提示不支持原生 Agent
   const newApiMulti = createDefaultOpenAIProfile({
     id: 'newapi-multi',
     provider: 'new-api',
@@ -995,11 +994,11 @@ it('off 模式下多模型配置与 Google 文本配置切入 Agent 时按实际
   })
   useStore.getState().setAppMode('agent')
   expect(useStore.getState().confirmDialog?.title).toBe('当前配置不支持原生 Agent 模式')
-  expect(useStore.getState().confirmDialog?.message).toContain('切换为支持 Responses API 的文本模型')
+  expect(useStore.getState().confirmDialog?.message).toContain('选中的文本模型不支持原生 Agent 模式')
   useStore.getState().confirmDialog?.action?.()
-  expect(setShowSettings).toHaveBeenLastCalledWith(true, 'agent')
+  expect(setShowSettings).not.toHaveBeenCalled()
 
-  // new-api 多模型配置选中 gpt-6.2-sol 但缺 apiKey：应按配置不完整提示并跳 api 页签
+  // new-api 多模型配置选中 gpt-6.2-sol 但缺 apiKey：提示配置不完整
   const newApiNoKey = createDefaultOpenAIProfile({
     id: 'newapi-nokey',
     provider: 'new-api',
@@ -1030,7 +1029,7 @@ it('off 模式下多模型配置与 Google 文本配置切入 Agent 时按实际
   useStore.getState().setAppMode('agent')
   expect(useStore.getState().confirmDialog?.title).toBe('当前配置不支持原生 Agent 模式')
   expect(useStore.getState().confirmDialog?.message).toContain('所属的服务商不支持原生 Agent 模式')
-  expect(useStore.getState().confirmDialog?.message).not.toContain('切换为支持 Responses API 的文本模型')
+  expect(useStore.getState().confirmDialog?.message).not.toContain('选中的文本模型不支持原生 Agent 模式')
 })
 
 it('localizes the stock name in Agent setup guidance without changing the profile', () => {
@@ -1072,10 +1071,10 @@ it('localizes the stock profile name in the dialog while validation keeps the sa
 })
 
 it.each([
-  ['off', 'images', 'This configuration does not support native Agent mode', '**我的配置** uses the Images API', 'Agent settings', 'agent'],
-  ['off', 'responses', 'Agent API configuration is incomplete', 'API key is required', 'Open settings', 'api'],
-  ['native', 'images', 'Agent API configuration is incomplete', 'Native Agent mode requires a text model configuration', 'Open settings', 'agent'],
-] as const)('opens localized Agent setup guidance for %s with %s', (mode, apiMode, title, reason, confirmText, tab) => {
+  ['off', 'images', 'This configuration does not support native Agent mode', '**我的配置** uses the Images API'],
+  ['off', 'responses', 'Agent API configuration is incomplete', 'API key is required'],
+  ['native', 'images', 'Agent API configuration is incomplete', 'Native Agent mode requires a text model configuration'],
+] as const)('opens localized Agent setup guidance for %s with %s', (mode, apiMode, title, reason) => {
   const previous = useStore.getState()
   const openSettings = vi.fn()
   const profile = createDefaultOpenAIProfile({
@@ -1089,12 +1088,12 @@ it.each([
     })
     useStore.getState().setAppMode('agent')
     const dialog = useStore.getState().confirmDialog!
-    expect(dialog).toMatchObject({ title, message: expect.stringContaining(reason), confirmText, cancelText: 'Cancel' })
+    expect(dialog).toMatchObject({ title, message: expect.stringContaining(reason), confirmText: 'Got it', showCancel: false })
     expect(dialog.message.replace(profile.name, '')).not.toMatch(/\p{Script=Han}/u)
-    expect(dialog.message).toContain('Settings → Agent configuration')
+    expect(dialog.message).not.toContain('Settings →')
     expect(useStore.getState().appMode).toBe('gallery')
     dialog.action?.()
-    expect(openSettings).toHaveBeenCalledWith(true, tab)
+    expect(openSettings).not.toHaveBeenCalled()
   } finally {
     setLanguage('zh-CN')
     useStore.setState(previous, true)

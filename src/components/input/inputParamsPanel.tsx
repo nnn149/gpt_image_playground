@@ -114,7 +114,6 @@ interface Props {
   getModelUnsupportedReason?: (profileId: string, model: string) => string | null
   canSwitchProfile: boolean
   onModelChange: (profileId: string, model: string) => void
-  onOpenSettings: () => void
   autoSizeReason?: string
   onOpenSizePicker: () => void
   showBatch: boolean
@@ -123,7 +122,7 @@ interface Props {
 }
 
 export default function InputParamsPanel({
-  spec, activeProfile, modelGroups, getModelUnsupportedReason, canSwitchProfile, onModelChange, onOpenSettings,
+  spec, activeProfile, modelGroups, getModelUnsupportedReason, canSwitchProfile, onModelChange,
   autoSizeReason, onOpenSizePicker, showBatch, batchEnabled, batchPromptCount,
 }: Props) {
   useLanguage()
@@ -228,7 +227,6 @@ export default function InputParamsPanel({
           canSwitchProfile={canSwitchProfile}
           getUnsupportedReason={getModelUnsupportedReason}
           onChange={onModelChange}
-          onOpenSettings={onOpenSettings}
         />
       </div>
       {spec.sizePolicy.mode === 'aspect-ratio' && (

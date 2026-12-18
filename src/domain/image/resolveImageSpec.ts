@@ -5,9 +5,8 @@ import {
 } from '../../types'
 import { getActiveApiProfile, getAgentImageApiProfile } from '../../store/settingsSchema'
 import { getCustomProviderDefinition, resolveApiProfileModel } from '../../providers/profileConfig'
-import { isPresetProfileLocked } from '../../lib/presetConfig'
 import { calculateImageSize, normalizeImageSize, parseImageDimensions, SEEDREAM_AUTO_RESOLUTIONS, SIZE_PATTERN, SIZE_RATIOS, SIZE_TIERS } from '../../lib/size'
-import { customProviderSupportsNativeTransparentBackground, getCustomRequestCapabilities, type CustomRequestCapabilities } from './customCapabilities'
+import { getCustomRequestCapabilities, type CustomRequestCapabilities } from './customCapabilities'
 import { evaluateImageCapabilities, type CapabilityEvaluation, type ImageModelRule } from './capabilityRules'
 import {
   DEFAULT_FAL_IMAGE_SIZE, getImageModelFamily, getImageModelFields, getSeedreamSize,
@@ -641,7 +640,6 @@ export function resolveImageSpec(settings: AppSettings, profile: ApiProfile, par
 
 function buildControls(profile: ApiProfile, output: ReturnType<typeof getImageOutputOptions>, context: ImageParameterContext) {
   const fields = output.fields
-  const provider = output.provider
   const request = output.request
   const sizeMode = output.sizeMode
   const modelOptions = output.modelOptions
@@ -649,10 +647,7 @@ function buildControls(profile: ApiProfile, output: ReturnType<typeof getImageOu
   const thinking = output.thinking
   const transparentReason = output.transparentReason
   const localBackground = profile.transparentBackgroundMethod === 'local' && (output.format === 'png' || output.format === 'webp')
-  const localBackgroundHint = !localBackground ? undefined
-    : !isPresetProfileLocked(profile.id) && (!provider || customProviderSupportsNativeTransparentBackground(provider, profile.model))
-      ? '当前基于本地后处理，可在「设置 → API 配置」中更改'
-      : '当前基于本地后处理'
+  const localBackgroundHint = localBackground ? '当前基于本地后处理' : undefined
   const showTransparent = !transparentReason
   const parameters: Record<keyof TaskParams, ImageParameterControl> = {
     size: {

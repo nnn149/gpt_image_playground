@@ -5,11 +5,11 @@ import { refreshClientUpdate, requestClientUpdateInstall, startClientUpdateDownl
 import { PULL_THRESHOLD, usePullUpToLoad } from '../hooks/usePullUpToLoad'
 import { checkForUpdates, ignoreReleaseVersion, loadOlderReleases, setUpdateModalOpen, useReleaseUpdates } from '../hooks/useReleaseUpdates'
 import { formatUpdateProgress } from '../lib/clientUpdate'
-import { isTauri, openExternal } from '../lib/platform'
-import { compareVersions, extractReleaseNotes, MANUAL_CHECK_MIN_INTERVAL_MS, RELEASES_PAGE_URL, shouldShowUpdate } from '../lib/releaseUpdates'
+import { isTauri } from '../lib/platform'
+import { compareVersions, extractReleaseNotes, MANUAL_CHECK_MIN_INTERVAL_MS, shouldShowUpdate } from '../lib/releaseUpdates'
 import { useStore } from '../store'
 import MarkdownRenderer from './MarkdownRenderer'
-import { CloseIcon, ExternalLinkIcon } from './icons'
+import { CloseIcon } from './icons'
 import { t, translateMessage, useLanguage, type Language } from '../lib/i18n'
 
 function formatReleaseDate(value: string, language: Language) {
@@ -140,19 +140,7 @@ function UpdateModalContent() {
       >
         <div className="flex shrink-0 items-start gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-3">
-              <h3 className="text-base font-bold text-fg">{t('updateModal.updates')}</h3>
-              {isTauri && (
-                <button
-                  type="button"
-                  onClick={() => void openExternal(latest?.url ?? RELEASES_PAGE_URL)}
-                  className="flex items-center gap-1 text-xs text-fg-faint transition-colors hover:text-tone-blue"
-                >
-                  <ExternalLinkIcon className="h-3.5 w-3.5" />
-                  {t('updateModal.openOnGithub')}
-                </button>
-              )}
-            </div>
+            <h3 className="text-base font-bold text-fg">{t('updateModal.updates')}</h3>
             {/* 检查失败时列表可能来自过期缓存，不能断言已是最新；有新版本时仍以新版本信息优先 */}
             <div className={`mt-1.5 flex min-w-0 items-center gap-2 text-xs ${status.text}`}>
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ring-[3px] ${status.dot}`} />
@@ -269,15 +257,6 @@ function UpdateModalContent() {
             >
               {t('common.close')}
             </button>
-            {!isTauri && (
-              <button
-                type="button"
-                onClick={() => void openExternal(latest?.url ?? RELEASES_PAGE_URL)}
-                className="whitespace-nowrap rounded-xl btn-primary px-3 py-2 text-sm font-medium sm:px-4 transition"
-              >
-                {t('updateModal.viewOnGithub')}
-              </button>
-            )}
             {showClientUpdate && latest && <ClientUpdateButton version={latest.version} />}
           </div>
         </div>

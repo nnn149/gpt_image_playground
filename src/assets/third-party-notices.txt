@@ -1,7 +1,29 @@
-GPT Image Playground 第三方许可清单 / Third-Party Notices
+MIT License
 
-GPT Image Playground 以 MIT 协议发布。本文件列出 GPT Image Playground 使用的第三方组件及其许可原文，其中 Rust 依赖仅用于 Windows 客户端。
-GPT Image Playground is released under the MIT License. This file lists the third-party components used by GPT Image Playground and their license texts. Rust dependencies apply to the Windows client only.
+Copyright (c) 2026 CookSleep
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Ports Image Playground 第三方许可清单 / Third-Party Notices
+
+Ports Image Playground 以 MIT 协议发布。本文件列出 Ports Image Playground 使用的第三方组件及其许可原文，其中 Rust 依赖仅用于 Windows 客户端。
+Ports Image Playground is released under the MIT License. This file lists the third-party components used by Ports Image Playground and their license texts. Rust dependencies apply to the Windows client only.
 
 
 ================================================================================

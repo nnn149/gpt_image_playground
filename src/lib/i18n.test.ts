@@ -281,11 +281,11 @@ describe('Playground language', () => {
     expect(locale.t('cloudSync.removedCloudFilesRunTheOperationAgain', { count: 2 })).toBe(
       'Removed 2 cloud files. Run the operation again to finish.',
     )
-    expect(locale.translateMessage('原生 Agent 模式需要使用支持 Responses API 的文本模型配置，或在「设置 → Agent 配置」中切换为「混合」模式')).toContain(
-      'Settings → Agent configuration',
+    expect(locale.translateMessage('原生 Agent 模式需要使用支持 Responses API 的文本模型配置')).toContain(
+      'Native Agent mode requires a text model configuration',
     )
-    expect(locale.translateMessage('当前基于本地后处理，可在「设置 → API 配置」中更改')).toContain(
-      'Settings → API configuration',
+    expect(locale.translateMessage('当前基于本地后处理')).toContain(
+      'Uses local processing',
     )
     expect(locale.translateMessage('上次请求已中断')).toBe('Previous request was interrupted')
     expect(locale.translateMessage('无法继续恢复任务：文本模型 API 配置不完整：缺少 API Key')).toBe(

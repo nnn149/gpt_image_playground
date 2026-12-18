@@ -12,6 +12,8 @@
 
 [简体中文](README.md) | English
 
+Ports Image Playground hides the desktop download button and the API configuration, Agent configuration, and About tabs. Supply configurations through deployment presets or import.
+
 **An image generation and editing playground for GPT Image, Gemini (Nano Banana), Grok, and Seedream**
 
 Available as a Web UI and Windows desktop app. Supports OpenAI-compatible, Google, xAI, ByteDance, New API, sub2api, and fal.ai endpoints, plus custom provider configurations for nonstandard APIs.<br>
@@ -755,7 +757,7 @@ Example:
 
 ## 🔤 Font Licenses
 
-This project includes two built-in fonts, loaded either from a public CDN or from [`fonts/`](fonts) according to `VITE_BUILTIN_FONT_SOURCE`. Full license texts are available in [`third-party-licenses/`](third-party-licenses) and in-app under **Settings → About → Third-party licenses**.
+This project includes two built-in fonts, loaded either from a public CDN or from [`fonts/`](fonts) according to `VITE_BUILTIN_FONT_SOURCE`. Full license texts are available in [`third-party-licenses/`](third-party-licenses) and in-app under **Help → Open-source licenses**.
 
 | Font | Copyright | License | Homepage | License File |
 |------|------|------|------|------|

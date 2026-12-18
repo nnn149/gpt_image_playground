@@ -44,7 +44,6 @@ export default function InputBar() {
   const reusedTaskApiProfileId = useStore((s) => s.reusedTaskApiProfileId)
   const reusedTaskApiModel = useStore((s) => s.reusedTaskApiModel)
   const setReusedTaskApiModel = useStore((s) => s.setReusedTaskApiModel)
-  const setShowSettings = useStore((s) => s.setShowSettings)
   const agentConversations = useStore((s) => s.agentConversations)
   const activeAgentConversationId = useStore((s) => s.activeAgentConversationId)
   const maskDraft = useStore((s) => s.maskDraft)
@@ -168,9 +167,6 @@ export default function InputBar() {
       profiles: settings.profiles.map((profile) => profile.id === profileId ? { ...profile, selectedModel: model } : profile),
     })
   }, [activeProfile.id, canSwitchProfile, handleModelChange, setSettings, settings.profiles])
-  const openApiSettings = useCallback(() => {
-    setShowSettings(true, 'api')
-  }, [setShowSettings])
   const activeAgentConversation = appMode === 'agent'
     ? agentConversations.find((conversation) => conversation.id === activeAgentConversationId) ?? null
     : null
@@ -219,7 +215,7 @@ export default function InputBar() {
     ? maskDraft ? t('inputBar.editWithMask') : batchEnabled ? t('inputBar.generateBatch', { batchPromptCount }) : t('inputBar.generateImage')
     : t('inputBar.configureApiFirst')
   const submitValidationError = unsupportedModelReason ?? imageSpec.error
-  const submitDisabledReason = !hasSubmitApiConfig ? t('inputBar.openSettingsInTheUpperRightCorner')
+  const submitDisabledReason = !hasSubmitApiConfig ? t('inputBar.apiNotConfigured')
     : submitValidationError != null ? translateMessage(submitValidationError) : (loadingImages ? t('inputBar.loadingReferenceImages')
     : !batchRunning ? ''
     : appMode === 'agent' ? t('inputBar.aGalleryBatchIsRunningWaitFor') : t('inputBar.aBatchIsRunningWaitForIt'))
@@ -461,7 +457,6 @@ export default function InputBar() {
                   getModelUnsupportedReason={getModelUnsupportedReason}
                   canSwitchProfile={canSwitchProfile}
                   onModelChange={handleModelPick}
-                  onOpenSettings={openApiSettings}
                   autoSizeReason={autoSizeReason}
                   onOpenSizePicker={() => setShowSizePicker(true)}
                   showBatch={showBatch}
@@ -480,14 +475,14 @@ export default function InputBar() {
               >
                 <ButtonTooltip visible={showSubmitTooltip} text={submitTooltipText} />
                 <button
-                  onClick={() => activeAgentIsRunning ? stopActiveAgentResponse() : hasSubmitApiConfig ? submitCurrentMode() : setShowSettings(true)}
-                  disabled={activeAgentIsRunning ? false : hasSubmitApiConfig ? !canSubmit : false}
+                  onClick={() => activeAgentIsRunning ? stopActiveAgentResponse() : submitCurrentMode()}
+                  disabled={!activeAgentIsRunning && !canSubmit}
                   aria-label={submitButtonAriaLabel}
                   className={`w-full flex items-center justify-center gap-2 py-2.5 sm:p-2.5 rounded-xl text-sm font-medium transition-all shadow-sm sm:hover:shadow ${
                     activeAgentIsRunning
                       ? 'btn-danger'
                       : !hasSubmitApiConfig
-                      ? 'bg-gray-300 dark:bg-white/[0.06] text-white cursor-pointer'
+                      ? 'bg-gray-300 dark:bg-white/[0.06] text-white cursor-not-allowed'
                       : 'btn-primary disabled:bg-gray-300 dark:disabled:bg-white/[0.04] disabled:opacity-50 disabled:cursor-not-allowed'
                   }`}
                 >

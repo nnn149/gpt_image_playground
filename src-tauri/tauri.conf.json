@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "GPT Image Playground",
+  "productName": "Ports Image Playground",
   "version": "../package.json",
   "identifier": "com.cooksleep.gpt-image-playground",
   "build": {
@@ -14,7 +14,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "GPT Image Playground",
+        "title": "Ports Image Playground",
         "width": 1280,
         "height": 820,
         "minWidth": 800,

@@ -24,7 +24,6 @@
     "checking": "Checking…",
     "couldNotCheckForUpdates": "Could not check for updates: {{detail}}",
     "currentVersionV": "Current version v{{value}}",
-    "githubRepository": "GitHub repository",
     "licensesForFontsAndDependenciesUsedIn": "Licenses for fonts and dependencies used in this app",
     "openSourceLicense": "Open-source license",
     "sponsorTheAuthor": "Sponsor the author",
@@ -312,7 +311,7 @@
     "modelIdIsRequired": "Model ID is required",
     "nameIsRequired": "Name is required",
     "nativeAgentModeRequiresAResponsesApi": "Native Agent mode requires a Responses API text model. Choose one or switch Agent mode to “Hybrid”.",
-    "nativeAgentModeRequiresATextModel": "Native Agent mode requires a text model configuration that supports the Responses API. You can switch to “Hybrid” mode in “Settings → Agent configuration”.",
+    "nativeAgentModeRequiresATextModel": "Native Agent mode requires a text model configuration that supports the Responses API.",
     "networkCauses": "The request failed immediately. Possible causes:\n• The API server is unreachable. Check the API URL and make sure the server is running.",
     "networkCrossOrigin": "\n• The API does not allow cross-origin requests. Configure the API proxy in a Docker or local deployment.",
     "networkUnsupportedApi": "\n• The provider does not support the {{unsupportedApi}}.",
@@ -371,7 +370,7 @@
     "theImageApiReturnedAnInvalidResponse": "The image API returned an invalid response format",
     "theImageLinkReturnedAnEmptyResponse": "The image link returned an empty response.",
     "theImageLinkReturnedAnHtmlPage": "The image link returned an HTML page.",
-    "theImageModelApiConfigurationIsMissing": "The image model API configuration is missing. Select an image model configuration in “Settings → Agent configuration”.",
+    "theImageModelApiConfigurationIsMissing": "The image model API configuration is missing.",
     "theMaskDimensionsDoNotMatchThe": "The mask dimensions do not match the reference image. Redraw the mask.",
     "theMaskImageIsMissing": "The mask image is missing",
     "theMaskSReferenceImageIsMissing": "The mask’s reference image is missing",
@@ -395,8 +394,8 @@
     "unsupportedTextModel": "Unsupported text model: ",
     "uploadingChanges": "Uploading changes",
     "uploadingImages": "Uploading images",
-    "usesAnImageModelSelectAText": "“{{profile}}” uses an image model. Select a text model or add one in “Settings → API configuration”.",
-    "usesATextModelAndCannotGenerate": "“{{profile}}” uses a text model and cannot generate images. Select an image model or add one in “Settings → API configuration”.",
+    "usesAnImageModelSelectAText": "“{{profile}}” uses an image model. Select a text model.",
+    "usesATextModelAndCannotGenerate": "“{{profile}}” uses a text model and cannot generate images. Select an image model.",
     "useTheLinkButtonToCopyThe": "Use the link button to copy the image URL, or enable “Return Base64 image data” to avoid this problem.",
     "webSearchInterrupted": "Web search interrupted",
     "webSearchStopped": "Web search stopped"
@@ -465,7 +464,7 @@
     "all": "All",
     "apiEndpoint": "API endpoint",
     "apiProxy": "API proxy",
-    "appName": "GPT Image Playground",
+    "appName": "Ports Image Playground",
     "aspectRatio": "Aspect ratio",
     "authorHandle": "@CookSleep",
     "auto": "Auto",
@@ -526,6 +525,7 @@
     "invertCollectionSelection": "Invert collection selection",
     "invertTaskSelection": "Invert task selection",
     "keepAtLeastOneCollection": "Keep at least one collection",
+    "licenses": "Open-source licenses",
     "loading": "Loading…",
     "loading2": "Loading…",
     "localProcessing": "Local processing",
@@ -556,7 +556,6 @@
     "referenceImages": "Reference images",
     "removeMask": "Remove mask",
     "rename": "Rename",
-    "reportAnIssue": "Report an issue",
     "requestTimeoutSeconds": "Request timeout (seconds)",
     "resolution": "Resolution",
     "retry": "Retry",
@@ -797,7 +796,7 @@
     "askEachTime": "Ask each time",
     "change": "Change",
     "checkForUpdatesAutomatically": "Check for updates automatically",
-    "checkGithubOnStartupAndShowNew": "Check GitHub on startup and show NEW in the top-left corner when an update is available. You can also check manually in About.",
+    "checkGithubOnStartupAndShowNew": "Check GitHub on startup and show NEW in the top-left corner when an update is available.",
     "chooseALocationForEachImageZip": "Choose a location for each image, ZIP, or backup, or save to the default location. Existing files are kept. Duplicate names get a number.",
     "chooseWhatOpensWhenYouSelectEdit": "Choose what opens when you select Edit image in a reference image preview.",
     "clearInputAfterSubmitting": "Clear input after submitting",
@@ -863,13 +862,9 @@
     "zipDownloadsEnabledInPlaces_other": "ZIP downloads enabled in {{count}} places"
   },
   "header": {
-    "chooseAddToHomeScreenOrInstall": "Choose **Add to Home Screen** or **Install app** in the browser menu.\n\nIf you opened this page in WeChat or another in-app browser, open it in your regular browser first.",
-    "downloadDesktopApp": "Download desktop app",
     "gallery": "Gallery",
     "help": "Help",
     "history": "History",
-    "inSafariTapShareAtTheBottom": "In Safari, tap **Share** at the bottom, then choose **Add to Home Screen**.",
-    "installApp": "Install app",
     "newVersion": "New version {{tag}}",
     "placeholder": "Placeholder",
     "pullDownToShowTheToolbar": "Pull down to show the toolbar",
@@ -886,8 +881,8 @@
   "helpModal": {
     "afterResendingOrEditingAMessageSwitch": "After resending or editing a message, switch branches on the user card. After regenerating a reply, switch between replies on the model card.",
     "agentMentionGuide": "Enter <at>@</at> to reference images you added or generated earlier. Agent also uses images from the conversation context.",
-    "agentNativeAndHybridGuide": "Native mode uses the Responses API. To use another image API, go to <settings>Settings → Agent configuration</settings> and set “Use separate API configurations” to <hybrid>Hybrid</hybrid> so a text model can drive any image model.",
-    "agentWebSearchGuide": "To let Agent search the web and read pages, go to <settings>Settings → Agent configuration</settings> and enable “Web search”. Your model and API must support it.",
+    "agentNativeAndHybridGuide": "Native mode uses the Responses API. In hybrid mode, a text model calls an image model.",
+    "agentWebSearchGuide": "When web search is enabled, Agent can search the web and read pages if the model and API support it.",
     "batchActions": "Batch actions",
     "clickTheBlankAreaOutsideTheCards": "Click the blank area outside the cards to clear the selection.",
     "collectionBatchActionsGuide": "Select one or more collections to open the action bar, with <clear>Clear selection</clear>, <all>Select all collections</all>, <invert>Invert collection selection</invert>, <download>Download selected</download>, and <delete>Delete selected</delete>.",
@@ -1057,8 +1052,7 @@
     "useGptImage2OrLater": "Use GPT Image 2 or later",
     "useGrokImagineImage20Or": "Use Grok Imagine Image 2.0 or later",
     "useSeedream55OrLater": "Use Seedream 5.5 or later",
-    "usesLocalProcessing": "Uses local processing",
-    "usesLocalProcessingChangeThisInSettings": "Uses local processing. Change this in “Settings → API configuration”."
+    "usesLocalProcessing": "Uses local processing"
   },
   "imageSearchSources": {
     "googleSearchSuggestion": "Google search suggestion {{value}}",
@@ -1124,6 +1118,7 @@
     "aBatchIsRunningWaitForIt": "A batch is running. Wait for it to finish or stop it before submitting.",
     "addImage": "Add image",
     "aGalleryBatchIsRunningWaitFor": "A Gallery batch is running. Wait for it to finish or stop it in the Gallery.",
+    "apiNotConfigured": "API setup is incomplete",
     "configureApiFirst": "Configure API first",
     "describeTheImageYouWantToGenerate": "Describe the image you want to generate. Enter @ to reference an image…",
     "editWithMask": "Edit with mask",
@@ -1131,7 +1126,6 @@
     "generateImage": "Generate image",
     "leaveTwoBlankLinesBetweenPromptsEnter": "Leave two blank lines between prompts. Enter @ to reference an image…",
     "loadingReferenceImages": "Loading reference images",
-    "openSettingsInTheUpperRightCorner": "Open Settings in the upper-right corner to finish API setup",
     "outputDoesNotSupportReferenceImagesRemove": "{{value}} output does not support reference images. Remove them or choose a different format.",
     "stopGeneration": "Stop generation",
     "takePhoto": "Take photo",
@@ -1245,7 +1239,6 @@
     "theseModelsAreUnsupportedInTheCurrent": "These models are unsupported in the current configuration. Remove them before saving."
   },
   "modelPicker": {
-    "addOtherProfilesToThisListIn": "Add other configurations to this list in Settings",
     "model": "Model {{value}}"
   },
   "numberParamInput": {
@@ -1646,30 +1639,22 @@
     "remove": "Remove",
     "removed": "Removed",
     "skillFolder": "Skill folder",
-    "theSkillTellsAiToolsWhenAnd": "The Skill tells AI tools when and how to use the GPT Image Playground CLI. Claude Code reads “~/.claude/skills” and Codex reads “~/.agents/skills”. Cursor, VS Code, and OpenCode read both. Install in either folder. The app updates installed Skills at startup.",
+    "theSkillTellsAiToolsWhenAnd": "The Skill tells AI tools when and how to use the Ports Image Playground CLI. Claude Code reads “~/.claude/skills” and Codex reads “~/.agents/skills”. Cursor, VS Code, and OpenCode read both. Install in either folder. The app updates installed Skills at startup.",
     "thisFolderAlreadyContainsAnotherSkillNamed": "This folder already contains another Skill named gpt-image-playground",
     "update": "Update",
     "updated": "Updated",
     "updateRequired": "Update required"
   },
   "state": {
-    "2InSettingsApiConfigurationChangeThis": "2. In **Settings → API configuration**, change this configuration to use the Responses API, or select or create a Responses API configuration.",
-    "2InSettingsApiConfigurationChooseA": "2. In **Settings → API configuration**, choose a text model that supports the Responses API.",
-    "2InSettingsApiConfigurationSelectOr": "2. In **Settings → API configuration**, select or create a Responses API configuration that supports native Agent mode.",
     "agentApiConfigurationIsIncomplete": "Agent API configuration is incomplete",
-    "openAgentConfiguration": "Agent settings",
-    "openSettings": "Open settings",
     "operationFailed": "Operation failed",
     "operationFailedSeeDetails": "Operation failed. See details",
     "privacyModeStoppedTheBatchPromptsWere_one": "Privacy mode stopped the batch. {{count}} prompt was not submitted.",
     "privacyModeStoppedTheBatchPromptsWere_other": "Privacy mode stopped the batch. {{count}} prompts were not submitted.",
-    "selectOrEditAWorkingConfigurationIn": "Select or edit a working configuration in **Settings → Agent configuration**.",
     "theProviderForDoesNotSupportNative": "The provider for **{{profileName}}** does not support native Agent mode.",
     "theTextModelSelectedInDoesNot": "The text model selected in **{{profileName}}** does not support native Agent mode.",
     "thisConfigurationDoesNotSupportNativeAgent": "This configuration does not support native Agent mode",
-    "usesTheImagesApiWhichOnlyGenerates": "**{{profileName}}** uses the Images API, which only generates images. Native Agent mode requires the Responses API.",
-    "youCanAlsoSetUseSeparateApi": "You can also set **Use separate API configurations** to **Hybrid** in **Settings → Agent configuration** to use a text model with your current image model.",
-    "youCanUseAgentInEitherOf": "You can use Agent in either of these ways:\n1. In **Settings → Agent configuration**, set **Use separate API configurations** to **Hybrid**. A text model can then work with your current image model."
+    "usesTheImagesApiWhichOnlyGenerates": "**{{profileName}}** uses the Images API, which only generates images. Native Agent mode requires the Responses API."
   },
   "storageInfoSection": {
     "calculatingStorageUsage": "Calculating storage usage…",
@@ -1697,7 +1682,7 @@
     "thumbnails": "Thumbnails"
   },
   "supportPromptModal": {
-    "milestoneMessage": "You’ve generated over <strong>50</strong> images!<br />If you find Playground useful,<br />consider sponsoring the author or sharing your feedback.",
+    "milestoneMessage": "You’ve generated over <strong>50</strong> images!<br />If you find Playground useful,<br />consider sponsoring the author.",
     "sponsor": "Sponsor",
     "thanksForUsingPlayground": "Thanks for using Playground 🎉"
   },
@@ -1891,12 +1876,10 @@
     "noEarlierVersions": "No earlier versions",
     "noReleaseNotes": "No release notes",
     "noVersionInformation": "No version information",
-    "openOnGithub": "Open on GitHub",
     "releaseToLoadEarlierVersions": "Release to load earlier versions",
     "swipeUpToLoadEarlierVersions": "Swipe up to load earlier versions",
     "updateCheckFailed": "Update check failed: {{checkError}}",
     "updates": "Updates",
-    "viewOnGithub": "View on GitHub",
     "youReRunningTheLatestVersion": "You’re running the latest version"
   },
   "zipDownloadRouteModal": {

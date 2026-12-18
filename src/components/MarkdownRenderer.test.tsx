@@ -25,6 +25,7 @@ const MALICIOUS_MARKDOWN = [
   '[html](data:text/html,<script>alert(1)</script>) [vb](vbscript:msgbox(1))',
   '![img](javascript:alert(1)) ![svg](data:image/svg+xml,<svg onload=alert(1)>)',
   '[ok](https://example.com)',
+  '[版本记录](https://github.com/CookSleep/gpt_image_playground/releases)',
   '',
   '$\\href{javascript:alert(1)}{点我}$ $\\url{javascript:alert(1)}$ $\\htmlId{x}{y}$ $x^2$',
   '',
@@ -99,6 +100,8 @@ describe('MarkdownRenderer 安全性', () => {
     const el = await render(MALICIOUS_MARKDOWN)
 
     expectNoExecutableContent(el)
+    expect(el.textContent).toContain('版本记录')
+    expect(el.querySelector('a[href*="gpt_image_playground"]')).toBeNull()
     expect(el.querySelector('a[href="https://example.com/"]')).not.toBeNull()
   })
 
@@ -151,6 +154,8 @@ describe('MarkdownRenderer 回退到 react-markdown', () => {
     expectNoExecutableContent(el)
     expect(el.querySelector('img[src="x"]')).toBeNull()
     expect(el.querySelector('#root')).toBeNull()
+    expect(el.textContent).toContain('版本记录')
+    expect(el.querySelector('a[href*="gpt_image_playground"]')).toBeNull()
     expect(el.querySelector('a[href="https://example.com"]')).not.toBeNull()
     vi.doUnmock('streamdown')
   })

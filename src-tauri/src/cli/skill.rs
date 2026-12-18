@@ -82,8 +82,8 @@ fn bundled_skill(app: &AppHandle, lang: Lang) -> Result<PathBuf, String> {
     let res = app.path().resource_dir().map_err(|err| {
         log::warn!("无法取得资源目录：{err}");
         lang.pick(
-            "找不到 Skill 所在的目录，请重新安装 GPT Image Playground",
-            "Could not find the Skill folder. Please reinstall GPT Image Playground.",
+            "找不到 Skill 所在的目录，请重新安装 Ports Image Playground",
+            "Could not find the Skill folder. Please reinstall Ports Image Playground.",
         )
         .to_string()
     })?;
@@ -370,8 +370,8 @@ pub async fn skill_open_dir(app: AppHandle, language: Option<String>) -> Result<
         .map_err(|err| {
             log::warn!("无法打开 Skill 文件夹：{err}");
             lang.pick(
-                "无法打开 Skill 所在的文件夹，请重新安装 GPT Image Playground",
-                "Could not open the Skill folder. Please reinstall GPT Image Playground.",
+                "无法打开 Skill 所在的文件夹，请重新安装 Ports Image Playground",
+                "Could not open the Skill folder. Please reinstall Ports Image Playground.",
             )
             .to_string()
         })

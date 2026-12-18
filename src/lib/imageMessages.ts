@@ -95,7 +95,6 @@ const imageMessages = new Map<string, () => string>([
   ['当前接口没有可用的思考等级', () => t('imageMessages.thisApiProvidesNoAvailableThinkingLevels')],
   ['当前接口没有可用的安全容忍度选项', () => t('imageMessages.thisApiProvidesNoAvailableSafetyTolerance')],
   ['当前输出格式不支持参考图', () => t('imageMessages.thisOutputFormatDoesNotSupportReference2')],
-  ['当前基于本地后处理，可在「设置 → API 配置」中更改', () => t('imageMessages.usesLocalProcessingChangeThisInSettings')],
   ['当前基于本地后处理', () => t('imageMessages.usesLocalProcessing')],
   ['当前配置使用 aspect_ratio 和 resolution', () => t('imageMessages.thisConfigurationUsesAspectRatioAndResolution')],
   ['Agent 模式下数量由模型根据提示词自动决定', () => t('imageMessages.inAgentModeTheModelDecidesHow')],

@@ -672,7 +672,7 @@ describe('参考图超限提示', () => {
     expect(container.querySelectorAll('.grayscale')).toHaveLength(21)
   })
 
-  it('画廊与 Agent 模式选中不支持的模型时锁定发送按钮与回车，且未配置 API Key 时优先提示去设置', () => {
+  it('画廊与 Agent 模式选中不支持的模型时锁定发送按钮与回车，且优先提示缺少 API Key', () => {
     act(() => {
       useStore.setState({
         appMode: 'gallery',
@@ -695,7 +695,7 @@ describe('参考图超限提示', () => {
     act(() => { editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
     expect(useStore.getState().tasks).toHaveLength(0)
 
-    // 未配置 API Key 时优先提示尚未完成 API 配置，且按钮保持可点击以打开设置
+    // 未配置 API Key 时优先提示尚未完成 API 配置
     act(() => {
       useStore.setState({
         settings: normalizeSettings({
@@ -705,7 +705,7 @@ describe('参考图超限提示', () => {
       })
     })
     const noKeyBtn = container.querySelector<HTMLButtonElement>('button[aria-label="请先配置 API"]')!
-    expect(noKeyBtn.disabled).toBe(false)
+    expect(noKeyBtn.disabled).toBe(true)
     act(() => { noKeyBtn.parentElement!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
     expect(container.querySelector('[data-tooltip]')?.textContent).toContain('尚未完成 API 配置')
 

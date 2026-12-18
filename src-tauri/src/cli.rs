@@ -121,8 +121,8 @@ async fn call(app: &AppHandle, request: Value, progress: mpsc::UnboundedSender<S
     if !cli.ready.load(Ordering::SeqCst) {
         return json!({
             "error": t(
-                "GPT Image Playground 还没有加载完成，请稍后重试",
-                "GPT Image Playground is still loading. Please try again shortly."
+                "Ports Image Playground 还没有加载完成，请稍后重试",
+                "Ports Image Playground is still loading. Please try again shortly."
             )
         });
     }

@@ -1,10 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { checkForUpdates, setUpdateModalOpen, useReleaseUpdates } from '../../hooks/useReleaseUpdates'
-import { useTooltip } from '../../hooks/useTooltip'
-import { compareVersions, LICENSE_URL, MANUAL_CHECK_MIN_INTERVAL_MS } from '../../lib/releaseUpdates'
+import { compareVersions, MANUAL_CHECK_MIN_INTERVAL_MS } from '../../lib/releaseUpdates'
 import { useStore } from '../../store'
-import { ChevronRightIcon, ExternalLinkIcon, GithubIcon, HeartIcon, HistoryIcon, RefreshIcon } from '../icons'
-import ViewportTooltip from '../ViewportTooltip'
+import { ChevronRightIcon, ExternalLinkIcon, HeartIcon, HistoryIcon, RefreshIcon } from '../icons'
 import { t, translateError, translateMessage, useLanguage } from '../../lib/i18n'
 
 interface AboutRowProps {
@@ -69,7 +67,6 @@ export default function AboutSettingsTab({ onOpenFontLicenses }: { onOpenFontLic
   const latest = useReleaseUpdates((s) => s.releases[0])
   const checkError = useReleaseUpdates((s) => s.checkError)
   const [checking, setChecking] = useState(false)
-  const githubTooltip = useTooltip()
 
   const handleCheck = async () => {
     setChecking(true)
@@ -127,44 +124,13 @@ export default function AboutSettingsTab({ onOpenFontLicenses }: { onOpenFontLic
       <div className="flex items-center gap-4 rounded-2xl border border-transparent bg-fill p-4">
         <div className="min-w-0 flex-1">
           <h4 className="text-base font-bold text-fg">
-            <a
-              href="https://github.com/CookSleep/gpt_image_playground"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded outline-none underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-blue-500/40"
-            >
-              {t('common.appName')}
-            </a>
+            {t('common.appName')}
           </h4>
-          <p className="mt-0.5 text-sm text-fg-muted">
-            <a
-              href="https://github.com/CookSleep"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded outline-none underline-offset-2 transition-colors hover:text-fg-body hover:underline focus-visible:text-fg-body focus-visible:underline focus-visible:ring-2 focus-visible:ring-blue-500/40"
-            >
-              {t('common.authorHandle')}
-            </a>
-          </p>
+          <p className="mt-0.5 text-sm text-fg-muted">{t('common.authorHandle')}</p>
           <p data-selectable-text className="mt-3 text-xs leading-relaxed text-fg-muted">
             {t('aboutSettingsTab.thankYouForUsingImprovingAndSupporting')}
           </p>
         </div>
-        <span className="relative inline-flex shrink-0" {...githubTooltip.handlers}>
-          <a
-            href="https://github.com/CookSleep/gpt_image_playground"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={t('aboutSettingsTab.githubRepository')}
-            onClick={() => githubTooltip.dismiss()}
-            className="rounded-lg p-1 text-fg-faint outline-none transition-colors hover:text-fg-body focus-visible:text-fg-body focus-visible:ring-2 focus-visible:ring-blue-500/40"
-          >
-            <GithubIcon className="h-6 w-6" />
-          </a>
-          <ViewportTooltip {...githubTooltip.tooltipProps} className="whitespace-nowrap">
-            {t('aboutSettingsTab.githubRepository')}
-          </ViewportTooltip>
-        </span>
       </div>
 
       <AboutCard icon={<RefreshIcon className="h-4 w-4" />} title={t('aboutSettingsTab.versionAndUpdates')}>
@@ -202,16 +168,6 @@ export default function AboutSettingsTab({ onOpenFontLicenses }: { onOpenFontLic
 
       <AboutCard icon={<HeartIcon className="h-4 w-4" />} title={t('aboutSettingsTab.supportAndFeedback')}>
         <AboutRow
-          icon={(
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-            </svg>
-          )}
-          title={t('common.reportAnIssue')}
-          href="https://github.com/CookSleep/gpt_image_playground/issues"
-          right={EXTERNAL}
-        />
-        <AboutRow
           icon={<HeartIcon className="h-4 w-4" />}
           title={t('aboutSettingsTab.sponsorTheAuthor')}
           href="https://www.ifdian.net/a/cooksleep"
@@ -228,8 +184,8 @@ export default function AboutSettingsTab({ onOpenFontLicenses }: { onOpenFontLic
           )}
           title={t('aboutSettingsTab.openSourceLicense')}
           subtitle={t('aboutSettingsTab.thisSoftwareIsOpenSourceUnderThe')}
-          href={LICENSE_URL}
-          right={EXTERNAL}
+          onClick={onOpenFontLicenses}
+          right={CHEVRON}
         />
         <AboutRow
           icon={(

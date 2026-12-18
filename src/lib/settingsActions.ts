@@ -1,4 +1,5 @@
 import { DEFAULT_STREAM_PARTIAL_IMAGES, type ApiProfile, type AppSettings, type CustomProviderDefinition } from '../types'
+import type { SettingsTab } from '../store'
 import { builtinAdapters, findProviderAdapter } from '../providers/registry'
 import {
   createDefaultOpenAIProfile,
@@ -20,6 +21,10 @@ import {
   isPresetProviderDeletionPrevented,
 } from './presetConfig'
 import { recordSyncDeletion } from './syncStateStorage'
+
+export function isSettingsTabVisible(tab: SettingsTab) {
+  return tab !== 'api' && tab !== 'agent' && tab !== 'about' && (tab !== 'skill' || isTauri)
+}
 
 // 设置页与命令行共用的设置修改，结果都交给 store 的 setSettings 保存
 

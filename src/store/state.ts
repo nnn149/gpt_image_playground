@@ -109,7 +109,7 @@ export function getAgentProfileValidationError(settings: AppSettings, textProfil
       profile: null,
       message: mode === 'hybrid'
         ? '混合 Agent 模式需要选择支持 Responses API、Google 或 New API 的文本模型配置。'
-        : '原生 Agent 模式需要使用支持 Responses API 的文本模型配置，或在「设置 → Agent 配置」中切换为「混合」模式。',
+        : '原生 Agent 模式需要使用支持 Responses API 的文本模型配置。',
     }
   }
   // resolveApiProfileModel 会将多模型 Responses 配置中选中的图像模型降级为 images，图像模型提示需保留原配置的 apiMode
@@ -120,7 +120,7 @@ export function getAgentProfileValidationError(settings: AppSettings, textProfil
   const textIssue = getAgentTextModelIssue(rawTextProfile ?? textProfile, textProfile.model, mode, textCustomProvider)
   if (textIssue) {
     if (textIssue.kind === 'image-model') {
-      return { profile: textProfile, message: `「${textProfile.name}」当前使用图像模型。请选择文本模型，或在「设置 → API 配置」中添加文本模型。` }
+      return { profile: textProfile, message: `「${textProfile.name}」当前使用图像模型。请选择文本模型。` }
     }
     const message = textIssue.kind === 'unsupported-model'
       ? `文本模型不受支持：${textIssue.reason}`
@@ -131,12 +131,12 @@ export function getAgentProfileValidationError(settings: AppSettings, textProfil
   if (textProfileError) return { profile: textProfile, message: `文本模型 API 配置不完整：${textProfileError}` }
 
   if (mode === 'hybrid') {
-    if (!imageProfile) return { profile: null, message: '图像模型 API 配置不存在，请在「设置 → Agent 配置」中选择可用的图像模型配置。' }
+    if (!imageProfile) return { profile: null, message: '图像模型 API 配置不存在。' }
     const imageCustomProvider = getCustomProviderDefinition(settings, imageProfile.provider)
     const unsupportedImage = getImageProfileUnsupportedReason(imageProfile, { customProvider: imageCustomProvider })
     if (unsupportedImage) {
       if (usesNativeGeminiTextApi(imageProfile) && isGeminiTextModel(imageProfile.model)) {
-        return { profile: imageProfile, message: `「${imageProfile.name}」当前使用文本模型，无法用于生成图像。请选择图像模型，或在「设置 → API 配置」中添加图像模型。` }
+        return { profile: imageProfile, message: `「${imageProfile.name}」当前使用文本模型，无法用于生成图像。请选择图像模型。` }
       }
       return { profile: imageProfile, message: `图像模型不受支持：${unsupportedImage}` }
     }
@@ -530,35 +530,20 @@ export const useStore = create<AppState>()(
             : supportsResponsesApi(activeProfile.provider)
               ? t('state.usesTheImagesApiWhichOnlyGenerates', { profileName })
               : t('state.theProviderForDoesNotSupportNative', { profileName })
-          const nativeOption = isUnsupportedNativeText
-            ? t('state.2InSettingsApiConfigurationChooseA')
-            : supportsResponsesApi(activeProfile.provider)
-              ? t('state.2InSettingsApiConfigurationChangeThis')
-              : t('state.2InSettingsApiConfigurationSelectOr')
           state.setConfirmDialog({
             title: t('state.thisConfigurationDoesNotSupportNativeAgent'),
-            message: `${reasonLine}\n\n${t('state.youCanUseAgentInEitherOf')}\n${nativeOption}`,
-            confirmText: t('state.openAgentConfiguration'),
-            cancelText: t('common.cancel'),
-            action: () => {
-              useStore.getState().setShowSettings(true, 'agent')
-            },
+            message: reasonLine,
+            confirmText: t('common.gotIt'),
+            showCancel: false,
           })
           return
         }
 
-        const separateConfig = settings.agentApiConfigMode !== 'off'
-        const advice = separateConfig
-          ? t('state.selectOrEditAWorkingConfigurationIn')
-          : t('state.youCanAlsoSetUseSeparateApi')
         state.setConfirmDialog({
           title: t('state.agentApiConfigurationIsIncomplete'),
-          message: `${translateAgentProfileValidationError(agentValidationError)}\n\n${advice}`,
-          confirmText: t('state.openSettings'),
-          cancelText: t('common.cancel'),
-          action: () => {
-            useStore.getState().setShowSettings(true, separateConfig ? 'agent' : 'api')
-          },
+          message: translateAgentProfileValidationError(agentValidationError),
+          confirmText: t('common.gotIt'),
+          showCancel: false,
         })
       },
 

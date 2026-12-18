@@ -1,4 +1,4 @@
-// 生成第三方许可清单 src/assets/third-party-notices.txt（npm run notices），由「设置 → 关于 → 第三方许可」弹窗显示。
+// 生成第三方许可清单 src/assets/third-party-notices.txt（npm run notices），由「操作指南 → 开源许可」弹窗显示。
 // 生成结果提交进仓库，Web 版构建不需要 cargo-about；Rust 或前端依赖变化后重新运行并提交。
 // 内容：third-party-licenses/ 中的随附资源许可，cargo-about 汇总的 Rust 依赖（配置见 src-tauri/about.toml，Windows 目标的普通与构建依赖），
 // 以及 npm ls --omit=dev 列出的前端依赖。
@@ -14,10 +14,12 @@ const THIN = '-'.repeat(80)
 const read = (path) => readFileSync(path, 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n').trim()
 
 const parts = [
-  'GPT Image Playground 第三方许可清单 / Third-Party Notices',
+  read('LICENSE'),
   '',
-  'GPT Image Playground 以 MIT 协议发布。本文件列出 GPT Image Playground 使用的第三方组件及其许可原文，其中 Rust 依赖仅用于 Windows 客户端。',
-  'GPT Image Playground is released under the MIT License. This file lists the third-party components used by GPT Image Playground and their license texts. Rust dependencies apply to the Windows client only.',
+  'Ports Image Playground 第三方许可清单 / Third-Party Notices',
+  '',
+  'Ports Image Playground 以 MIT 协议发布。本文件列出 Ports Image Playground 使用的第三方组件及其许可原文，其中 Rust 依赖仅用于 Windows 客户端。',
+  'Ports Image Playground is released under the MIT License. This file lists the third-party components used by Ports Image Playground and their license texts. Rust dependencies apply to the Windows client only.',
 ]
 
 const section = (title, body) => parts.push('', '', RULE, title, RULE, '', body)

@@ -19,6 +19,17 @@ const ctx: AnnouncementContext = {
 }
 
 describe('parseAnnouncements', () => {
+  it('忽略指向原仓库的公告按钮，保留其他链接', () => {
+    const urls = [
+      'https://github.com/CookSleep/gpt_image_playground',
+      'https://github.com/cooksleep/gpt_image_playground/releases/latest',
+      'https://github.com/CookSleep/gpt_image_playground?tab=readme',
+      'https://github.com/CookSleep/gpt_image_playground_other',
+    ]
+    const items = parseAnnouncements(urls.map((url) => ({ id: url, title: '标题', content: '正文', action: { label: '查看', url } })))
+    expect(items.map((item) => item.action?.url)).toEqual([undefined, undefined, undefined, urls[3]])
+  })
+
   it('保留合法字段并去掉首尾空白，条件原样保留', () => {
     expect(parseAnnouncements([{
       id: ' a ',
@@ -285,11 +296,11 @@ describe('announcement locales', () => {
     const [models, client] = list.map((item) => localizeAnnouncement(item, 'en'))
     expect(models.id).toBe('2026-11-seedream')
     expect(models.title).toBe('Gemini, Grok, and Seedream image models')
-    expect(models.note).toContain('Settings → API configuration')
+    expect(models.note).toContain('model list')
 
     expect(client.id).toBe('2026-10-desktop-client')
     expect(client.title).toBe('Try the new desktop client')
-    expect(client.action?.label).toBe('Download client')
+    expect(client.action).toBeUndefined()
     expect(client.media?.src).toBe('https://web.example.com/app/announcements/client-intro.en.html')
   })
 })

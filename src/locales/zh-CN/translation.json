@@ -24,7 +24,6 @@
     "checking": "正在检查…",
     "couldNotCheckForUpdates": "检查更新失败：{{detail}}",
     "currentVersionV": "当前版本 v{{value}}",
-    "githubRepository": "GitHub 仓库",
     "licensesForFontsAndDependenciesUsedIn": "本软件使用的字体与依赖库的许可",
     "openSourceLicense": "开源协议",
     "sponsorTheAuthor": "赞助作者",
@@ -308,7 +307,7 @@
     "modelIdIsRequired": "缺少模型 ID",
     "nameIsRequired": "缺少名称",
     "nativeAgentModeRequiresAResponsesApi": "原生 Agent 模式仅支持 Responses API 文本模型，请切换为 Responses API 文本模型，或将 Agent 模式设为「混合」。",
-    "nativeAgentModeRequiresATextModel": "原生 Agent 模式需要使用支持 Responses API 的文本模型配置，或在「设置 → Agent 配置」中切换为「混合」模式。",
+    "nativeAgentModeRequiresATextModel": "原生 Agent 模式需要使用支持 Responses API 的文本模型配置。",
     "networkCauses": "提示：请求立即失败，可能原因：\n· API 服务器不可达或地址有误，请检查 API URL 是否正确、服务是否正常运行",
     "networkCrossOrigin": "\n· 接口不支持浏览器跨域请求，可使用 Docker 部署版或本地运行版并配置 API 代理解决",
     "networkUnsupportedApi": "\n· API 不支持 {{unsupportedApi}}",
@@ -367,7 +366,7 @@
     "theImageApiReturnedAnInvalidResponse": "图像接口返回格式无效",
     "theImageLinkReturnedAnEmptyResponse": "图片链接返回了空内容。",
     "theImageLinkReturnedAnHtmlPage": "图片链接返回了 HTML 页面。",
-    "theImageModelApiConfigurationIsMissing": "图像模型 API 配置不存在，请在「设置 → Agent 配置」中选择可用的图像模型配置。",
+    "theImageModelApiConfigurationIsMissing": "图像模型 API 配置不存在。",
     "theMaskDimensionsDoNotMatchThe": "遮罩尺寸与遮罩主图不一致，请重新绘制遮罩",
     "theMaskImageIsMissing": "遮罩图片已不存在",
     "theMaskSReferenceImageIsMissing": "遮罩底图已不存在",
@@ -391,8 +390,8 @@
     "unsupportedTextModel": "文本模型不受支持：",
     "uploadingChanges": "上传变更记录",
     "uploadingImages": "上传图片",
-    "usesAnImageModelSelectAText": "「{{profile}}」当前使用图像模型。请选择文本模型，或在「设置 → API 配置」中添加文本模型。",
-    "usesATextModelAndCannotGenerate": "「{{profile}}」当前使用文本模型，无法用于生成图像。请选择图像模型，或在「设置 → API 配置」中添加图像模型。",
+    "usesAnImageModelSelectAText": "「{{profile}}」当前使用图像模型。请选择文本模型。",
+    "usesATextModelAndCannotGenerate": "「{{profile}}」当前使用文本模型，无法用于生成图像。请选择图像模型。",
     "useTheLinkButtonToCopyThe": " 可点链接按钮复制结果链接，或尝试开启「返回 Base64 图片数据」避免此问题。",
     "webSearchInterrupted": "已中断搜索网页",
     "webSearchStopped": "已停止搜索网页"
@@ -455,7 +454,7 @@
     "all": "全部",
     "apiEndpoint": "API 接口",
     "apiProxy": "API 代理",
-    "appName": "GPT Image Playground",
+    "appName": "Ports Image Playground",
     "aspectRatio": "比例",
     "authorHandle": "@CookSleep",
     "auto": "自动",
@@ -516,6 +515,7 @@
     "invertCollectionSelection": "反选收藏夹",
     "invertTaskSelection": "反选任务",
     "keepAtLeastOneCollection": "至少保留一个收藏夹",
+    "licenses": "开源许可",
     "loading": "正在加载…",
     "loading2": "读取中…",
     "localProcessing": "本地后处理",
@@ -546,7 +546,6 @@
     "referenceImages": "参考图",
     "removeMask": "移除遮罩",
     "rename": "重命名",
-    "reportAnIssue": "反馈问题",
     "requestTimeoutSeconds": "请求超时 (秒)",
     "resolution": "分辨率",
     "retry": "重试",
@@ -777,7 +776,7 @@
     "askEachTime": "每次询问",
     "change": "更改",
     "checkForUpdatesAutomatically": "自动检查更新",
-    "checkGithubOnStartupAndShowNew": "开启后，启动时会从 GitHub 获取版本信息，有新版本时在左上角显示 NEW 提示。关闭后可在“关于”中手动检查更新。",
+    "checkGithubOnStartupAndShowNew": "开启后，启动时会从 GitHub 获取版本信息，有新版本时在左上角显示 NEW 提示。",
     "chooseALocationForEachImageZip": "下载图片、压缩包和导出备份时，每次选择保存位置，或直接保存到默认保存地址；直接保存时遇到同名文件会自动加序号，不会覆盖。",
     "chooseWhatOpensWhenYouSelectEdit": "控制在参考图预览中点击“编辑图片”时，是每次询问，还是直接用画板标注或添加遮罩。",
     "clearInputAfterSubmitting": "提交任务后清空输入框",
@@ -842,13 +841,9 @@
     "zipDownloadsEnabledInPlaces": "已为 {{count}} 个入口启用压缩包下载"
   },
   "header": {
-    "chooseAddToHomeScreenOrInstall": "请在浏览器的菜单中选择「添加到主屏幕」或「安装应用」。\n\n（如果在微信等内置浏览器中，请先在外部浏览器打开）",
-    "downloadDesktopApp": "下载客户端",
     "gallery": "画廊",
     "help": "操作指南",
     "history": "历史任务",
-    "inSafariTapShareAtTheBottom": "在 Safari 浏览器中，点击底部「分享」按钮，选择「添加到主屏幕」即可安装此应用。",
-    "installApp": "安装为应用",
     "newVersion": "新版本 {{tag}}",
     "placeholder": "占位",
     "pullDownToShowTheToolbar": "下拉展示顶栏",
@@ -865,8 +860,8 @@
   "helpModal": {
     "afterResendingOrEditingAMessageSwitch": "重新发送或编辑用户消息后，可在用户卡片上切换分支。重新生成回复后，可在模型卡片上切换同一条消息的不同回复。",
     "agentMentionGuide": "输入 <at>@</at> 可引用参考图或前面轮次生成的图片；Agent 也会自行参考上下文中的图片。",
-    "agentNativeAndHybridGuide": "原生模式使用 Responses API 配置；其他图像接口可在<settings>「设置 → Agent 配置」</settings>中将“使用独立的 API 配置”切换为<hybrid>「混合」</hybrid>模式，由文本模型驱动任意图像模型。",
-    "agentWebSearchGuide": "如需 Agent 搜索互联网或读取网页内容，可在<settings>「设置 → Agent 配置」</settings>中开启“网络搜索”（需所用模型和接口支持）。",
+    "agentNativeAndHybridGuide": "原生模式使用 Responses API。混合模式由文本模型调用图像模型。",
+    "agentWebSearchGuide": "启用网络搜索后，Agent 可以搜索互联网和读取网页内容，需模型和接口支持。",
     "batchActions": "批量操作",
     "clickTheBlankAreaOutsideTheCards": "点击卡片外任意空白处可取消所有选择。",
     "collectionBatchActionsGuide": "选中一个或多个收藏夹后，页面底部会出现操作栏，支持<clear>取消选择</clear>、<all>全选收藏夹</all>、<invert>反选收藏夹</invert>、<download>下载选中</download>，和<delete>删除选中</delete>。",
@@ -1032,8 +1027,7 @@
     "useGptImage2OrLater": "仅支持 GPT Image 2 及以上图像模型",
     "useGrokImagineImage20Or": "仅支持 Grok Imagine Image 2.0 及以上图像模型",
     "useSeedream55OrLater": "仅支持 Seedream 5.5 及以上模型",
-    "usesLocalProcessing": "当前基于本地后处理",
-    "usesLocalProcessingChangeThisInSettings": "当前基于本地后处理，可在「设置 → API 配置」中更改"
+    "usesLocalProcessing": "当前基于本地后处理"
   },
   "imageSearchSources": {
     "googleSearchSuggestion": "Google 搜索建议 {{value}}",
@@ -1097,6 +1091,7 @@
     "aBatchIsRunningWaitForIt": "批量任务进行中，请等待完成或停止后再提交",
     "addImage": "添加图片",
     "aGalleryBatchIsRunningWaitFor": "画廊批量任务进行中，请等待完成或回到画廊停止后再提交",
+    "apiNotConfigured": "尚未完成 API 配置",
     "configureApiFirst": "请先配置 API",
     "describeTheImageYouWantToGenerate": "描述你想生成的图片，可输入 @ 来指定参考图...",
     "editWithMask": "遮罩编辑",
@@ -1104,7 +1099,6 @@
     "generateImage": "生成图像",
     "leaveTwoBlankLinesBetweenPromptsEnter": "每条提示词之间空两行分隔，可输入 @ 来指定参考图...",
     "loadingReferenceImages": "正在读取参考图",
-    "openSettingsInTheUpperRightCorner": "尚未完成 API 配置，请在右上角设置中进行",
     "outputDoesNotSupportReferenceImagesRemove": "{{value}} 输出不支持参考图，请移除参考图或切换格式",
     "stopGeneration": "停止生成",
     "takePhoto": "拍照",
@@ -1217,7 +1211,6 @@
     "theseModelsAreUnsupportedInTheCurrent": "以下模型在当前配置下不受支持，无法直接保存。"
   },
   "modelPicker": {
-    "addOtherProfilesToThisListIn": "在设置中把其他配置加入此列表",
     "model": "模型 {{value}}"
   },
   "numberParamInput": {
@@ -1605,29 +1598,21 @@
     "remove": "移除",
     "removed": "已移除",
     "skillFolder": "Skill 文件夹",
-    "theSkillTellsAiToolsWhenAnd": "Skill 为 AI 工具提供 GPT Image Playground CLI 的使用说明，包括何时调用、如何生图与修改设置。Claude Code 读取「~\\.claude\\skills」，Codex 读取「~\\.agents\\skills」，Cursor、VS Code 与 OpenCode 两处都会读取，安装其中一处即可。已安装的 Skill 会在客户端启动时自动更新到当前版本。",
+    "theSkillTellsAiToolsWhenAnd": "Skill 为 AI 工具提供 Ports Image Playground CLI 的使用说明，包括何时调用、如何生图与修改设置。Claude Code 读取「~\\.claude\\skills」，Codex 读取「~\\.agents\\skills」，Cursor、VS Code 与 OpenCode 两处都会读取，安装其中一处即可。已安装的 Skill 会在客户端启动时自动更新到当前版本。",
     "thisFolderAlreadyContainsAnotherSkillNamed": "此目录已有另一个名为 gpt-image-playground 的 Skill",
     "update": "更新",
     "updated": "已更新",
     "updateRequired": "与当前版本不一致，需要更新"
   },
   "state": {
-    "2InSettingsApiConfigurationChangeThis": "2. 或在「设置 → API 配置」中将当前配置调整为 Responses API，或切换/新建支持 Responses API 的配置。",
-    "2InSettingsApiConfigurationChooseA": "2. 或在「设置 → API 配置」中切换为支持 Responses API 的文本模型。",
-    "2InSettingsApiConfigurationSelectOr": "2. 或在「设置 → API 配置」中切换/新建一个支持原生 Agent 的 Responses API 配置。",
     "agentApiConfigurationIsIncomplete": "Agent API 配置不完整",
-    "openAgentConfiguration": "前往 Agent 配置",
-    "openSettings": "去设置",
     "operationFailed": "操作失败",
     "operationFailedSeeDetails": "操作失败，请查看详情",
     "privacyModeStoppedTheBatchPromptsWere": "进入隐私模式时停止了批量提交，{{count}} 条提示词未提交",
-    "selectOrEditAWorkingConfigurationIn": "请在「设置 → Agent 配置」中选择或调整可用配置。",
     "theProviderForDoesNotSupportNative": "当前配置「{{profileName}}」所属的服务商不支持原生 Agent 模式。",
     "theTextModelSelectedInDoesNot": "当前配置「{{profileName}}」选中的文本模型不支持原生 Agent 模式。",
     "thisConfigurationDoesNotSupportNativeAgent": "当前配置不支持原生 Agent 模式",
-    "usesTheImagesApiWhichOnlyGenerates": "当前配置「{{profileName}}」使用的是 Images API，仅支持生成图片，不支持原生 Agent 模式。",
-    "youCanAlsoSetUseSeparateApi": "你也可以前往「设置 → Agent 配置」将「使用独立的 API 配置」切换为「混合」模式，用一个文本模型配置驱动当前图像模型。",
-    "youCanUseAgentInEitherOf": "你可以任选以下方式使用 Agent：\n1. 前往「设置 → Agent 配置」，将「使用独立的 API 配置」切换为「混合」模式，用一个文本模型配置驱动当前图像模型；"
+    "usesTheImagesApiWhichOnlyGenerates": "当前配置「{{profileName}}」使用的是 Images API，仅支持生成图片，不支持原生 Agent 模式。"
   },
   "storageInfoSection": {
     "calculatingStorageUsage": "正在统计占用空间…",
@@ -1653,7 +1638,7 @@
     "thumbnails": "缩略图"
   },
   "supportPromptModal": {
-    "milestoneMessage": "你已经成功生成了超过 <strong>50</strong> 张图片！<br />如果这个工具对你有所帮助，<br />欢迎赞助作者支持开发，或前往反馈问题与建议。",
+    "milestoneMessage": "你已经成功生成了超过 <strong>50</strong> 张图片！<br />如果这个工具对你有所帮助，<br />欢迎赞助作者支持开发。",
     "sponsor": "赞助作者",
     "thanksForUsingPlayground": "感谢使用 🎉"
   },
@@ -1839,12 +1824,10 @@
     "noEarlierVersions": "没有更早的版本了",
     "noReleaseNotes": "暂无更新说明。",
     "noVersionInformation": "暂无版本信息",
-    "openOnGithub": "在 GitHub 打开",
     "releaseToLoadEarlierVersions": "松开加载更早的版本",
     "swipeUpToLoadEarlierVersions": "继续上滑加载更早的版本",
     "updateCheckFailed": "检查失败：{{checkError}}",
     "updates": "版本更新",
-    "viewOnGithub": "前往 GitHub 查看",
     "youReRunningTheLatestVersion": "当前已是最新版本"
   },
   "zipDownloadRouteModal": {

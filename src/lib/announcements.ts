@@ -1,4 +1,4 @@
-import { compareVersions } from './releaseUpdates'
+import { compareVersions, isProjectLink } from './releaseUpdates'
 
 export interface AnnouncementLocale {
   title?: string
@@ -221,7 +221,7 @@ function normalizeAnnouncement(raw: unknown, baseUrl: string): Announcement | nu
   const action = isPlainObject(raw.action) ? raw.action : null
   const label = readString(action?.label)
   const url = readString(action?.url)
-  if (label && /^https?:\/\//i.test(url)) item.action = { label, url }
+  if (label && /^https?:\/\//i.test(url) && !isProjectLink(url)) item.action = { label, url }
   const media = normalizeMedia(raw.media, baseUrl)
   if (media) item.media = media
   const locales = normalizeLocales(raw.locales, baseUrl)

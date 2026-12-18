@@ -5,7 +5,8 @@ import { i18n, t, useLanguage } from '../lib/i18n'
 import type { AppMode } from '../types'
 import { useDialogLayer } from '../hooks/useDialogLayer'
 import { isTauri } from '../lib/platform'
-import { CheckIcon, CloseIcon, GithubIcon, HelpCircleIcon, LinkIcon } from './icons'
+import { CheckIcon, CloseIcon, HelpCircleIcon, LinkIcon } from './icons'
+import FontLicensesModal from './settings/FontLicensesModal'
 
 interface HelpModalProps {
   appMode: AppMode
@@ -26,6 +27,7 @@ function useIsMobile() {
 export default function HelpModal({ appMode, isFavoriteCollectionOverview = false, onClose }: HelpModalProps) {
   useLanguage()
   const isMobile = useIsMobile()
+  const [showLicenses, setShowLicenses] = useState(false)
   const isAgentMode = appMode === 'agent'
   const hasDialogRoot = typeof document !== 'undefined' && Boolean(document.getElementById('app-dialogs'))
   const layer = useDialogLayer(onClose, 'app-dialogs', hasDialogRoot)
@@ -90,23 +92,8 @@ export default function HelpModal({ appMode, isFavoriteCollectionOverview = fals
               <section>
                 <div className="space-y-4">
                   <ul className="list-disc pl-4 space-y-2">
-                    <li>
-                      <Trans
-                        i18n={i18n}
-                        i18nKey="helpModal.agentNativeAndHybridGuide"
-                        components={{
-                          settings: <strong className="font-semibold" />,
-                          hybrid: <strong className="font-semibold" />,
-                        }}
-                      />
-                    </li>
-                    <li>
-                      <Trans
-                        i18n={i18n}
-                        i18nKey="helpModal.agentWebSearchGuide"
-                        components={{ settings: <strong className="font-semibold" /> }}
-                      />
-                    </li>
+                    <li>{t('helpModal.agentNativeAndHybridGuide')}</li>
+                    <li>{t('helpModal.agentWebSearchGuide')}</li>
                     <li>
                       <Trans
                         i18n={i18n}
@@ -266,20 +253,20 @@ export default function HelpModal({ appMode, isFavoriteCollectionOverview = fals
           )}
         </div>
 
-        <div className="pt-4 border-t border-line flex justify-center">
-          <a
-            href="https://github.com/CookSleep/gpt_image_playground"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 text-sm font-medium text-fg-muted hover:text-fg transition-colors group"
-          >
-            <GithubIcon className="w-5 h-5 group-hover:scale-110 transition-transform" />
-            {t('common.authorHandle')}
-          </a>
+        <div className="pt-4 border-t border-line flex items-center justify-center gap-3 text-sm text-fg-muted">
+          <span>{t('common.authorHandle')}</span>
+          <button type="button" className="hover:text-fg hover:underline" onClick={() => setShowLicenses(true)}>
+            {t('common.licenses')}
+          </button>
         </div>
       </div>
     </div>
   )
 
-  return hasDialogRoot ? createPortal(content, layer) : content
+  return (
+    <>
+      {hasDialogRoot ? createPortal(content, layer) : content}
+      {showLicenses && <FontLicensesModal onClose={() => setShowLicenses(false)} />}
+    </>
+  )
 }

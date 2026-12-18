@@ -235,7 +235,6 @@ function getAgentRequestProfiles(state: ReturnType<typeof useStore.getState>) {
   const error = getAgentProfileValidationError(normalizedSettings)
   if (error) {
     state.showToast(t('agentOrchestrator.completeTheAgentApiConfigurationFirst', { message: translateAgentProfileValidationError(error) }), 'error')
-    state.setShowSettings(true, normalizedSettings.agentApiConfigMode === 'off' ? 'api' : 'agent')
     return
   }
   return {

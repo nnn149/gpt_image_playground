@@ -5,7 +5,7 @@ import { DROPDOWN_PANEL_CLASS, DROPDOWN_SCROLL_CLASS, getDropdownSpace } from '.
 import { dismissAllTooltips } from '../../lib/tooltipDismiss'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss'
 import { useLongPress } from '../../hooks/useLongPress'
-import { ChevronDownIcon, SearchIcon, SettingsIcon } from '../icons'
+import { ChevronDownIcon, SearchIcon } from '../icons'
 import { CHIP_BASE_CLASS, CHIP_IDLE_CLASS } from './paramPopoverChip'
 import ViewportTooltip from '../ViewportTooltip'
 
@@ -22,11 +22,10 @@ interface ModelPickerProps {
   canSwitchProfile: boolean
   getUnsupportedReason?: (profileId: string, model: string) => string | null
   onChange: (profileId: string, model: string) => void
-  onOpenSettings: () => void
 }
 
 /** 首页输入框模型列表：当前配置和勾选了展示在列表中的配置按配置分组，可搜索，选择其他配置时同时切换配置 */
-export default function ModelPicker({ value, groups, activeProfileId, canSwitchProfile, getUnsupportedReason, onChange, onOpenSettings }: ModelPickerProps) {
+export default function ModelPicker({ value, groups, activeProfileId, canSwitchProfile, getUnsupportedReason, onChange }: ModelPickerProps) {
   const language = useLanguage()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -215,19 +214,6 @@ export default function ModelPicker({ value, groups, activeProfileId, canSwitchP
                 </div>
               ))}
             </div>
-            {canSwitchProfile && (
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false)
-                  onOpenSettings()
-                }}
-                className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[11px] text-fg-muted transition-colors hover:bg-fill"
-              >
-                <SettingsIcon className="h-3.5 w-3.5 flex-shrink-0" />
-                {t('modelPicker.addOtherProfilesToThisListIn')}
-              </button>
-            )}
           </div>
         )}
       </div>

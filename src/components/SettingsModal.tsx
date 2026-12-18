@@ -7,7 +7,7 @@ import { isApiProxyAvailable, isApiProxyLocked, readClientDevProxyConfig } from 
 import { t, useLanguage } from '../lib/i18n'
 import { isTauri } from '../lib/platform'
 import { isPresetProfileLocked } from '../lib/presetConfig'
-import { isProfileApiProxyEligible, isSameModelListConnection, prepareSettingsForCommit } from '../lib/settingsActions'
+import { isProfileApiProxyEligible, isSameModelListConnection, isSettingsTabVisible, prepareSettingsForCommit } from '../lib/settingsActions'
 import { splitModelList } from '../providers/profileConfig'
 import { builtinAdapters, findProviderAdapter } from '../providers/registry'
 import { useStore, type SettingsTab } from '../store'
@@ -49,7 +49,7 @@ export default function SettingsModal() {
   const [modelListProfile, setModelListProfile] = useState<(ApiProfile & { modelList?: CustomProviderDefinition['modelList']; customProvider?: CustomProviderDefinition | null }) | null>(null)
   const [showFontLicenses, setShowFontLicenses] = useState(false)
   const [providerEditor, setProviderEditor] = useState<{ provider: CustomProviderDefinition | null } | null>(null)
-  const [activeTab, setActiveTab] = useState<SettingsTab>('api')
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general')
   const [dataOptions, setDataOptions] = useState(DEFAULT_DATA_OPTIONS)
   const dataTransferMode = useSettingsDataTransfer((s) => s.mode)
   const [copyImportUrlProfile, setCopyImportUrlProfile] = useState<ApiProfile | null>(null)
@@ -117,7 +117,7 @@ export default function SettingsModal() {
   }, [settings.saveLocationMode])
 
   useEffect(() => {
-    if (showSettings && settingsTabRequest) setActiveTab(settingsTabRequest)
+    if (showSettings && settingsTabRequest) setActiveTab(isSettingsTabVisible(settingsTabRequest) ? settingsTabRequest : 'general')
   }, [settingsTabRequest, showSettings])
 
   useLayoutEffect(() => {

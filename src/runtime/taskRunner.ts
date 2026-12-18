@@ -141,7 +141,6 @@ export async function submitTask(options: { allowFullMask?: boolean; useCurrentA
   const profileError = validateApiProfile(activeProfile, customProvider)
   if (profileError) {
     showToast(t('taskRunner.completeTheApiConfigurationFirst', { profileError: translateMessage(profileError) }), 'error')
-    useStore.getState().setShowSettings(true)
     return []
   }
 

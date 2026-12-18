@@ -35,7 +35,7 @@ export function getAgentTextModelIssue(
       kind: 'unsupported-profile',
       reason: mode === 'hybrid'
         ? '混合 Agent 模式需要选择支持 Responses API、Google 或 New API 的文本模型配置'
-        : '原生 Agent 模式需要使用支持 Responses API 的文本模型配置，或在「设置 → Agent 配置」中切换为「混合」模式',
+        : '原生 Agent 模式需要使用支持 Responses API 的文本模型配置',
     }
   }
   const textReason = getUnsupportedModelReason(profile, model, { role: 'text', customProvider })

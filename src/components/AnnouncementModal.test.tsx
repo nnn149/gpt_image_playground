@@ -44,8 +44,7 @@ it('localizes announcement controls and preserves fetched content and dismissal'
     const clientFrame = container.querySelector('iframe')!
     expect(new URL(clientFrame.src).pathname).toMatch(/\/announcements\/client-intro\.en\.html$/)
     expect(new URL(clientFrame.src).searchParams.get('theme')).toBe('light')
-    expect(container.querySelector('a')?.textContent).toBe(bundled[1].locales.en.actionLabel)
-    expect(container.querySelector('a')?.href).toBe(bundled[1].action.url)
+    expect(container.querySelector('a')).toBeNull()
     clickNext()
     expect(container.querySelector('h3')?.textContent).toBe(legacy.title)
     expect(localStorage.getItem('dismissed-announcements')).toBe(JSON.stringify([bundled[0].id, bundled[1].id]))

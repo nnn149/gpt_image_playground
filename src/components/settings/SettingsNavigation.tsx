@@ -1,5 +1,5 @@
 import type { SettingsTab } from '../../store'
-import { isTauri } from '../../lib/platform'
+import { isSettingsTabVisible } from '../../lib/settingsActions'
 import { CloudSyncIcon, DatabaseIcon, InfoCircleIcon, SparklesIcon } from '../icons'
 import { t, useLanguage } from '../../lib/i18n'
 
@@ -70,7 +70,7 @@ export default function SettingsNavigation({ activeTab, onChange }: SettingsNavi
   return (
     <div className="w-full sm:w-max sm:min-w-40 sm:max-w-64 shrink-0 flex flex-col border-b sm:border-b-0 sm:border-r border-line bg-fill-subtle">
       <nav className="flex-1 overflow-x-auto sm:overflow-x-hidden sm:overflow-y-auto custom-scrollbar p-3 space-x-1 sm:space-x-0 sm:space-y-1 flex sm:flex-col">
-        {SETTINGS_TABS.filter((tab) => tab.id !== 'skill' || isTauri).map((tab) => {
+        {SETTINGS_TABS.filter((tab) => isSettingsTabVisible(tab.id)).map((tab) => {
           const label = tab.label()
           return (
             <button

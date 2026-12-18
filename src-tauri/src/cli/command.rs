@@ -35,7 +35,7 @@ const USAGE_ZH: &str = "用法：
   gpt-image-playground provider save <JSON> [--id <服务商 ID>] [--json]
   gpt-image-playground provider delete <服务商 ID> [--json]
 
-  用正在运行的 GPT Image Playground 生图、查看历史记录、查看和修改设置，效果与在应用里操作相同；应用需要保持打开。
+  用正在运行的 Ports Image Playground 生图、查看历史记录、查看和修改设置，效果与在应用里操作相同；应用需要保持打开。
   generate 用应用启用的 API 配置生图，提交后先输出任务 ID，全部任务结束后输出图片文件的路径；给出的参数会保存为应用的参数。
   多个 --prompt 按应用的批量提交方式一起提交。--image 为参考图：本机图片路径或历史记录中的图片 ID，可重复，数量上限按应用当前启用的模型确定；超限时返回错误，不创建任务。
   质量：auto、low、medium、high、xhigh、max。--output 把结果图片另外复制到该目录。history 给出任务 ID 时只列出这些任务。
@@ -69,7 +69,7 @@ const USAGE_EN: &str = "Usage:
   gpt-image-playground provider save <JSON> [--id <provider-id>] [--json]
   gpt-image-playground provider delete <provider-id> [--json]
 
-  Generate images, inspect history, and view or update settings in the running GPT Image Playground app; the app must stay open.
+  Generate images, inspect history, and view or update settings in the running Ports Image Playground app; the app must stay open.
   generate uses the active API profile, prints task ID(s) on submission, and prints output file paths when finished; supplied parameters are saved to the app.
   Multiple --prompt flags are submitted together as a batch. --image accepts a local file path or history image ID and may be repeated up to the active model's limit.
   Quality: auto, low, medium, high, xhigh, max. --output copies result images to the given folder. history with task IDs lists only those tasks.
@@ -687,15 +687,15 @@ async fn forward(tool: &str, args: &Map<String, Value>) -> Result<Value, String>
         Ok(pipe) => pipe,
         Err(err) if err.kind() == ErrorKind::NotFound => {
             return Err(t(
-                "GPT Image Playground 没有运行，请先打开应用再重试",
-                "GPT Image Playground is not running. Please open the app and try again.",
+                "Ports Image Playground 没有运行，请先打开应用再重试",
+                "Ports Image Playground is not running. Please open the app and try again.",
             )
             .into());
         }
         Err(err) => {
             return Err(i18n::err(
-                "无法连接 GPT Image Playground",
-                "Could not connect to GPT Image Playground",
+                "无法连接 Ports Image Playground",
+                "Could not connect to Ports Image Playground",
                 err,
             ))
         }

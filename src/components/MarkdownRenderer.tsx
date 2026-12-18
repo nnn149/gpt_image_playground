@@ -2,6 +2,7 @@ import { memo, useEffect, useState, type ComponentProps } from 'react'
 import type { Components, ExtraProps, MathPlugin } from 'streamdown'
 import type { Components as ReactMarkdownComponents } from 'react-markdown'
 import { t, useLanguage } from '../lib/i18n'
+import { isProjectLink } from '../lib/releaseUpdates'
 
 type MarkdownRendererProps = {
   content: string
@@ -56,6 +57,7 @@ function safeUrl(url: string) {
 
 const markdownComponents: Components = {
   a({ children, href, node: _node, ...props }) {
+    if (href && isProjectLink(href)) return <>{children}</>
     const shouldOpenBlank = Boolean(href && href !== '#blocked')
     return (
       <a
@@ -73,6 +75,7 @@ const markdownComponents: Components = {
 
 const legacyMarkdownComponents: ReactMarkdownComponents = {
   a({ children, href, ...props }) {
+    if (href && isProjectLink(href)) return <>{children}</>
     const safeHref = safeUrl(href ?? '')
     const shouldOpenBlank = safeHref !== '#blocked'
     return (

@@ -24,7 +24,7 @@ use super::transfer::{Progress, COMMITTED};
 use super::validate::{InvalidKind, Problem};
 use super::Choice;
 
-const TITLE: &str = "GPT Image Playground";
+const TITLE: &str = "Ports Image Playground";
 
 fn size(bytes: u64) -> String {
     let mb = bytes as f64 / 1024.0 / 1024.0;

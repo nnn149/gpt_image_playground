@@ -57,7 +57,7 @@ describe('parameter compatibility', () => {
     for (const method of ['api', 'local'] as const) {
       const profile = createDefaultOpenAIProfile({ model, transparentBackgroundMethod: method })
       const control = resolveImageSpec(DEFAULT_SETTINGS, profile, DEFAULT_PARAMS).controls.background
-      expect(control.hint).toBe(method === 'local' ? '当前基于本地后处理，可在「设置 → API 配置」中更改' : undefined)
+      expect(control.hint).toBe(method === 'local' ? '当前基于本地后处理' : undefined)
     }
   })
 
