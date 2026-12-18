@@ -64,12 +64,6 @@
 </td>
 <td valign="middle"><b><a href="https://api.sublyx.net/register?aff=U62PAZERCHEA">Sublyx</a></b>&nbsp;是一家稳定高效的 AI API 聚合网关，支持 OpenAI、Claude、Grok、Codex、gpt-image-2 等主流模型，兼容 OpenAI SDK、Claude Code、Codex、Cherry Studio 等常用工具。通过<a href="https://api.sublyx.net/register?aff=U62PAZERCHEA">链接注册</a>并使用优惠码 <code>IMG2</code>，可额外领取 10 刀额度。<a href="https://img2.icedit.ai">生图工作台</a></td>
 </tr>
-<tr>
-<td width="180" align="center" valign="middle">
-  <a href="https://apixo.ai/zh?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=logo"><img src="https://github.com/user-attachments/assets/61e8ddf0-fc22-416b-9252-8614c2dcdfc9" alt="APIXO AI" width="150"></a>
-</td>
-<td valign="middle"><b><a href="https://apixo.ai/zh?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=brand_mention">APIXO AI</a></b>&nbsp;是一站式 AI 视频制作与多模态创作平台，支持 Seedream 5.5 生图与参考图编辑，提供在线创作、API 和 <a href="https://apixo.ai/zh/mcp?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=mcp_page">MCP 接入</a>。<a href="https://apixo.ai/zh/models/seedream-5-5?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=seedream_5_5">Seedream 5.5 生图 API</a> 限时七折，输出图像 $0.014/张起（按输出规格计费，输入图像另计）。</td>
-</tr>
 </table>
 
 ---
@@ -492,7 +486,7 @@ VITE_DEFAULT_API_URL=https://你的域名?settings=%7B%22profiles%22%3A%5B...%5D
 | `description` | 否 | 配置说明，支持 Markdown，显示在“当前配置”下方的说明卡片中。 |
 | `showInModelList` | 否 | 在输入框模型列表中展示此配置及其模型，默认 `false`。当前配置的模型始终可见。 |
 | `name` | 是 | 配置名称。 |
-| `provider` | 是 | `"openai"`（OpenAI 兼容）、`"google"`（Google）、`"xai"`（xAI）、`"bytedance"`（字节跳动）、`"new-api"`（New API，New API 渠道优先使用）、`"sb2api-async"`（sub2api 异步）、`"fal"`（fal.ai），或 `customProviders` 中的供应商 ID。 |
+| `provider` | 是 | `"openai"`（OpenAI 兼容）、`"google"`（Google）、`"xai"`（xAI）、`"bytedance"`（字节跳动）、`"new-api"`（New API，New API 渠道优先使用）、`"sb2api-async"`（sub2api 异步，支持 OpenAI 与 Grok 分组）、`"fal"`（fal.ai），或 `customProviders` 中的供应商 ID。 |
 | `baseUrl` | 是 | API 基础地址，末尾 `/` 的规则见表下说明；fal.ai 可留空。 |
 | `apiProxy` | 否 | 网页版是否使用部署端 API 代理，默认 `false`。桌面端和 CLI 忽略此开关。 |
 | `apiKey` | 否 | API Key。建议省略，由用户自行填写。 |

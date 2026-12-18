@@ -64,12 +64,6 @@ Supports text-to-image, reference-image editing, canvas annotations, mask editin
 </td>
 <td valign="middle"><b><a href="https://api.sublyx.net/register?aff=U62PAZERCHEA">Sublyx</a></b>&nbsp;is a stable, high-efficiency AI API aggregation gateway supporting OpenAI, Claude, Grok, Codex, gpt-image-2, and more, compatible with OpenAI SDK, Claude Code, Codex, Cherry Studio, and other tools. Sign up via <a href="https://api.sublyx.net/register?aff=U62PAZERCHEA">this link</a> and use promo code <code>IMG2</code> for an extra $10 credit. <a href="https://img2.icedit.ai">Image Workbench</a></td>
 </tr>
-<tr>
-<td width="180" align="center" valign="middle">
-  <a href="https://apixo.ai/zh?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=logo"><img src="https://github.com/user-attachments/assets/61e8ddf0-fc22-416b-9252-8614c2dcdfc9" alt="APIXO AI" width="150"></a>
-</td>
-<td valign="middle"><b><a href="https://apixo.ai/zh?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=brand_mention">APIXO AI</a></b>&nbsp;is an all-in-one AI video production and multimodal creation platform supporting Seedream 5.5 image generation and reference-image editing, with online creation, API, and <a href="https://apixo.ai/zh/mcp?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=mcp_page">MCP integration</a>. <a href="https://apixo.ai/zh/models/seedream-5-5?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=seedream_5_5">Seedream 5.5 Image API</a> is 30% off for a limited time, starting at $0.014/image (billed by output specs; input images billed separately).</td>
-</tr>
 </table>
 
 ---
@@ -492,7 +486,7 @@ Fields for each item in `profiles`:
 | `description` | No | Profile description (supports Markdown), shown in the info card below **Current configuration**. |
 | `showInModelList` | No | Show this profile and its models in the prompt input's model list (default `false`). The active profile's models are always shown. |
 | `name` | Yes | Profile display name. |
-| `provider` | Yes | `"openai"` (OpenAI-compatible), `"google"` (Google), `"xai"` (xAI), `"bytedance"` (ByteDance), `"new-api"` (New API; recommended for New API channels), `"sb2api-async"` (sub2api async), `"fal"` (fal.ai), or a custom provider ID from `customProviders`. |
+| `provider` | Yes | `"openai"` (OpenAI-compatible), `"google"` (Google), `"xai"` (xAI), `"bytedance"` (ByteDance), `"new-api"` (New API; recommended for New API channels), `"sb2api-async"` (sub2api async, supports OpenAI and Grok groups), `"fal"` (fal.ai), or a custom provider ID from `customProviders`. |
 | `baseUrl` | Yes | API base URL (see trailing `/` rules below); may be omitted for fal.ai. |
 | `apiProxy` | No | Whether the web app routes requests through the deployment API proxy (default `false`). Ignored by desktop and CLI. |
 | `apiKey` | No | API key. Recommended to omit so users enter their own. |

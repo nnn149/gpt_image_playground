@@ -3,8 +3,8 @@ import { DEFAULT_API_TIMEOUT } from './profileConfig'
 import { DOMAIN_LOGIN } from '../lib/domainSession'
 import { domainRequest } from '../lib/domainSyncApi'
 import { sha256Hex } from '../lib/syncCrypto'
-import { blobToDataUrl } from '../lib/dataUrl'
-import { DEFAULT_SVG_MODEL, getImageGenerationModel, isVectorOrAnimatedFormat, prepareImageRequest, supportsImageMarkup, usesNativeGeminiApi } from '../domain/image'
+import { blobToDataUrl, IMAGE_MIME_BY_EXTENSION } from '../lib/dataUrl'
+import { DEFAULT_SVG_MODEL, getImageGenerationModel, getProviderOutputFormat, isVectorOrAnimatedFormat, prepareImageRequest, supportsImageMarkup, usesNativeGeminiApi } from '../domain/image'
 import { apiFetch, isTauri } from '../lib/platform'
 import { prependCodexCliSizePrompt } from '../lib/size'
 import { composeMarkupDataUrl, toApiInputImageDataUrl } from '../lib/canvasImage'
@@ -12,7 +12,7 @@ import { isRecord } from '../lib/isRecord'
 import { t } from '../i18n'
 import { throwIfAborted } from '../lib/serverSentEvents'
 
-export { IMAGE_MIME_BY_EXTENSION as MIME_MAP } from '../lib/dataUrl'
+export { IMAGE_MIME_BY_EXTENSION as MIME_MAP }
 
 type ImageOutputOptions = ReturnType<typeof prepareImageRequest>['output']
 
@@ -111,6 +111,10 @@ export function isHttpUrl(value: unknown): value is string {
 
 export function isDataUrl(value: unknown): value is string {
   return typeof value === 'string' && value.startsWith('data:')
+}
+
+export function getImageResponseMime(profile: ApiProfile, params: TaskParams) {
+  return IMAGE_MIME_BY_EXTENSION[getProviderOutputFormat(profile) ?? params.output_format] || 'image/png'
 }
 
 export function normalizeBase64Image(value: string, fallbackMime: string): string {
