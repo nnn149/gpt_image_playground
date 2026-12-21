@@ -1680,11 +1680,6 @@
     "theOldFolderWillBeRemovedAfter": "The old folder will be removed after copying. Running tasks will stop.",
     "thumbnails": "Thumbnails"
   },
-  "supportPromptModal": {
-    "milestoneMessage": "You’ve generated over <strong>50</strong> images!<br />If you find Playground useful,<br />consider sponsoring the author.",
-    "sponsor": "Sponsor",
-    "thanksForUsingPlayground": "Thanks for using Playground 🎉"
-  },
   "syncSettingsTab": {
     "aboutPathStyleAddressing": "About path-style addressing",
     "accessKeyId": "Access Key ID",

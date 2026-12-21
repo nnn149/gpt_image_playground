@@ -696,7 +696,7 @@ https://cooksleep.github.io/gpt_image_playground?provider=new-api&apiUrl={addres
 <a id="announcements"></a>
 ## 📢 公告卡片
 
-[`public/announcements.json`](public/announcements.json) 控制启动公告。Ports Image Playground 的网页和客户端均已关闭所有公告。
+[`public/announcements.json`](public/announcements.json) 控制启动公告。Ports Image Playground 的网页和客户端均已关闭所有公告和自动赞助提示。
 
 - **添加公告**：在数组中追加一个对象，媒体文件放在 `public/announcements/` 中。
 - **关闭公告**：自行部署时把该文件改为 `[]`。

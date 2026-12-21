@@ -1636,11 +1636,6 @@
     "theOldFolderWillBeRemovedAfter": "完成后会删除原目录。正在生成的任务会中断。",
     "thumbnails": "缩略图"
   },
-  "supportPromptModal": {
-    "milestoneMessage": "你已经成功生成了超过 <strong>50</strong> 张图片！<br />如果这个工具对你有所帮助，<br />欢迎赞助作者支持开发。",
-    "sponsor": "赞助作者",
-    "thanksForUsingPlayground": "感谢使用 🎉"
-  },
   "syncSettingsTab": {
     "aboutPathStyleAddressing": "了解路径风格地址",
     "accessKeyId": "Access Key ID",

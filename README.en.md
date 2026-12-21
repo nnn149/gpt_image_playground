@@ -696,7 +696,7 @@ https://cooksleep.github.io/gpt_image_playground?provider=new-api&apiUrl={addres
 <a id="announcements"></a>
 ## 📢 Announcement Cards
 
-[`public/announcements.json`](public/announcements.json) controls startup announcements. Ports Image Playground disables all announcements on the web and desktop.
+[`public/announcements.json`](public/announcements.json) controls startup announcements. Ports Image Playground disables all announcements and automatic sponsorship prompts on the web and desktop.
 
 - **Add an announcement**: Append an object to the array and place any media files under `public/announcements/`.
 - **Disable announcements**: Replace the file contents with `[]` in your own deployment.
