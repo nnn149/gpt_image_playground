@@ -408,7 +408,7 @@ export async function callConcurrentImageRequests(opts: CallApiOptions, callSing
   const results = await Promise.allSettled(Array.from({ length: opts.params.n }, (_, requestIndex) => callSingle({
     ...opts,
     params: { ...opts.params, n: 1 },
-    recording: opts.recording && { ...opts.recording, requestIndex },
+    recording: opts.recording && { ...opts.recording, requestIndex, requestCount: opts.params.n },
     onPartialImage: opts.onPartialImage
       ? (partial) => opts.onPartialImage?.({ ...partial, requestIndex })
       : undefined,

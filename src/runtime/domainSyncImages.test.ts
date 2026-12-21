@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { DEFAULT_PARAMS, type TaskRecord } from '../types'
 import type { HistoryEntry } from '../lib/domainHistory'
 import { domainRequest, type DomainSyncState, type RemoteChange } from '../lib/domainSyncApi'
 import { getAllImageIds, putImageBytes } from '../lib/db'
@@ -34,6 +35,46 @@ it('同账号归档已有的二进制只查重，保留多个客户端图片 ID'
   expect(domainRequest).toHaveBeenCalledExactlyOnceWith('images/check', { hashes: [hash] }, signal)
   expect(await sendDomainImages([task], state, signal)).toEqual([{ a: hash, b: hash }])
   expect(domainRequest).toHaveBeenCalledOnce()
+})
+
+it('已归档的文件无需打开本机原图，只上传本地独有的图片', async () => {
+  const archived = 'sha256-' + sha256Hex('archived')
+  const local = 'sha256-' + hash
+  const entry = { ...task, value: { outputImages: [archived, local] } } as HistoryEntry
+  vi.mocked(domainRequest).mockResolvedValueOnce(Response.json([{ hash: archived.slice(7) }]))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  expect(await sendDomainImages([entry], state, signal)).toEqual([{ [archived]: archived.slice(7), [local]: hash }])
+  expect(readLocalImageBytes).toHaveBeenCalledExactlyOnceWith(local)
+  expect(domainRequest).toHaveBeenCalledTimes(2)
+  expect(domainRequest).toHaveBeenLastCalledWith('images/' + hash, bytes, expect.any(AbortSignal))
+})
+
+it('补录复用旧设备同内容的缓存，槽位内容不一致时下载服务器文件', async () => {
+  const id = 'sha256-' + hash
+  const local: TaskRecord = {
+    id: change.id, prompt: '测试', params: DEFAULT_PARAMS, createdAt: 1, finishedAt: 2, elapsed: 1,
+    status: 'done', error: null, inputImageIds: [], outputImages: ['legacy'],
+  }
+  const remote = { ...change, hlc: '1797400000000-0000-archive', value: { ...local, outputImages: [id] }, images: [{ ...change.images[0], id }] }
+  vi.mocked(getAllImageIds).mockResolvedValue(['legacy'])
+  await receiveDomainImages([remote], state, signal, apply, new Map([[local.id, local]]))
+  expect(domainRequest).not.toHaveBeenCalled()
+  expect(putImageBytes).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id }), 'image/png', bytes)
+  vi.mocked(readLocalImageBytes).mockResolvedValue({ bytes: new Uint8Array([99]), mime: 'image/png' })
+  vi.mocked(domainRequest).mockResolvedValue(new Response(bytes))
+  await receiveDomainImages([remote], state, signal, apply, new Map([[local.id, local]]))
+  expect(domainRequest).toHaveBeenCalledExactlyOnceWith('images/' + id, undefined, expect.any(AbortSignal))
+
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    vi.mocked(readLocalImageBytes).mockRejectedValueOnce(new Error('旧缓存损坏'))
+    vi.mocked(domainRequest).mockResolvedValueOnce(new Response(bytes))
+    const retried = await receiveDomainImages([remote], state, signal, apply, new Map([[local.id, local]]))
+    expect(retried.failedTasks.size).toBe(0)
+    expect(domainRequest).toHaveBeenCalledTimes(2)
+  } finally {
+    warn.mockRestore()
+  }
 })
 
 it('上传失败不提前记录文件，重试时只传一份相同二进制', async () => {

@@ -34,12 +34,12 @@ internal static class CloudSync
     });
     sync.MapGet("/status", async (HttpContext ctx, GatewayDatabase db) =>
       Json($$"""{"revision":{{await db.SyncRevisionAsync(ctx.User.Identity!.Name!, ctx.RequestAborted)}}}"""));
-    sync.MapPost("/pull", async (HttpContext ctx, GatewayDatabase db) =>
+    sync.MapPost("/pull", async (HttpContext ctx, GatewayDatabase db, ApiRecording recording) =>
     {
       using var doc = await ReadAsync(ctx);
       var known = doc.RootElement.GetProperty("known");
       ValidateKeys(known, true);
-      return Json(await db.PullSyncAsync(ctx.User.Identity!.Name!, known.GetRawText(), ctx.RequestAborted));
+      return Json(await db.PullSyncAsync(ctx.User.Identity!.Name!, known.GetRawText(), recording.Enabled, ctx.RequestAborted));
     });
     sync.MapPost("/lookup", async (HttpContext ctx, GatewayDatabase db) =>
     {
@@ -115,7 +115,7 @@ internal static class CloudSync
     return JsonDocument.ParseAsync(ctx.Request.Body, new() { MaxDepth = 40 }, ctx.RequestAborted);
   }
 
-  private static bool IsId(string? id) => id is { Length: > 0 and <= 128 } and not ("__proto__" or "constructor" or "prototype")
+  internal static bool IsId(string? id) => id is { Length: > 0 and <= 128 } and not ("__proto__" or "constructor" or "prototype")
     && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or ':');
 
   private static bool IsHash(string? hash) => hash?.Length == 64 && hash.All(char.IsAsciiHexDigit);
@@ -159,7 +159,7 @@ internal static class CloudSync
     }
   }
 
-  private static JsonObject ReadChange(JsonElement item)
+  internal static JsonObject ReadChange(JsonElement item)
   {
     var type = item.GetProperty("type").GetString();
     var id = item.GetProperty("id").GetString();
@@ -198,7 +198,8 @@ internal static class CloudSync
         throw new InvalidDataException();
       }
       var hash = digest.GetString();
-      if (!IsHash(hash)) throw new InvalidDataException();
+      if (!IsHash(hash) || (imageId!.StartsWith("sha256-", StringComparison.Ordinal) && IsHash(imageId[7..]) && imageId != "sha256-" + hash))
+        throw new InvalidDataException();
       var ordinal = ordinals.GetValueOrDefault(role);
       images.Add((JsonNode)new JsonObject { ["id"] = imageId, ["hash"] = hash, ["role"] = role, ["ordinal"] = ordinal });
       ordinals[role] = ordinal + 1;

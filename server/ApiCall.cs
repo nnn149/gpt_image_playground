@@ -107,6 +107,7 @@ internal sealed partial class ApiCall(GatewayChannel channel, string owner, stri
   internal void ReadRequest(JsonElement root, IFormCollection? form = null)
   {
     var ctx = root.Field("_gatewayContext");
+    JsonObject? client = null;
     if (ctx.ValueKind == JsonValueKind.Object)
     {
       if (Guid.TryParse(ctx.Text("runId"), out var run)) RunId = run;
@@ -120,9 +121,8 @@ internal sealed partial class ApiCall(GatewayChannel channel, string owner, stri
       RoundId = ctx.Text("roundId", 128);
       ToolId = ctx.Text("toolCallId", 256);
       UserPrompt = ctx.Text("userPrompt", MaxText);
-      var client = new JsonObject { ["schemaVersion"] = 1 };
+      client = new JsonObject { ["schemaVersion"] = 1 };
       ReadParams(client, ctx.Field("params"));
-      ClientParams = client.ToJsonString();
     }
     Index ??= 0;
     RequestedModel = Channel.Provider == "google" ? path[7..path.IndexOf(':')] : root.Text("model");
@@ -192,6 +192,18 @@ internal sealed partial class ApiCall(GatewayChannel channel, string owner, stri
     Operation = SourceMode == "agent" && ToolId is null ? "agent_turn" :
       path == "images/edits" || ordinals.ContainsKey("reference") ? "edit" : "generate";
     Count = int.TryParse(Parameters.Text("n", 10), out var n) && n > 0 ? n : Operation == "agent_turn" ? null : 1;
+    if (client != null && SourceMode == "gallery" && CloudSync.IsId(TaskId))
+    {
+      // 并发出图与单次返回多张图的请求数不同。输入文件也可能晚于调用结束才归档。
+      client["requestCount"] = ctx.Field("requestCount") is { ValueKind: JsonValueKind.Number } count
+        && count.TryGetInt32(out var total) && total is > 0 and <= 1000 ? total : 1;
+      client["inputCount"] = inputs.Count;
+      foreach (var key in new[] { "createdAt", "startedAt" })
+        if (ctx.Field(key) is { ValueKind: JsonValueKind.Number } field && field.TryGetInt64(out var ms)
+          && ms is > 0 and <= 9999999999999) client[key] = ms;
+      if (ctx.Field("overwrite").ValueKind == JsonValueKind.True) client["overwrite"] = true;
+    }
+    ClientParams = client?.ToJsonString();
   }
 
   private void AddInput(string role, JsonElement value, IFormFile? file = null)

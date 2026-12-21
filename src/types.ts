@@ -370,6 +370,10 @@ export interface ApiRecordingContext {
   retryOfRunId?: string
   clientTaskId?: string
   requestIndex?: number
+  requestCount?: number
+  createdAt?: number
+  startedAt?: number
+  overwrite?: boolean
   sourceMode: AppMode
   userPrompt: string
   params: TaskParams

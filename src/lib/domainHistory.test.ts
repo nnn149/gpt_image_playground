@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_PARAMS, type AgentConversation, type ExportData, type TaskRecord } from '../types'
 import { exportDomainHistory, importDomainHistory } from './domainBackup'
-import { historyConversation, historyStamp, historyTask, mergeHistoryChanges, type HistoryEntry } from './domainHistory'
+import { historyConversation, historyStamp, historyTask, mergeArchivedTask, mergeHistoryChanges, type HistoryEntry } from './domainHistory'
 import { lookupHistory, readPendingDeletions } from './domainSyncApi'
 import { getAgentTaskImageSlots } from './agentImageReferences'
 import { hashEntity } from './syncModel'
@@ -109,6 +109,25 @@ it('收藏和单图删除发生冲突时保留两个操作，重复图按槽位�
   expect(getAgentTaskImageSlots(result)).toEqual(['b', null, 'c'])
   expect(result.isFavorite).toBe(false)
   expect(mergeHistoryChanges(remote, local, before).value).toEqual(result)
+})
+
+it('首次补录保留原设备的收藏、单图删除与标注层，归档结果按原图号对齐', () => {
+  const local = historyTask({ ...task, outputImages: ['c'], removedOutputImageIndices: [0], markupImageId: 'layer' })
+  const remote = historyTask({ ...task, outputImages: ['B', 'C'], inputImageIds: ['composed'], isFavorite: false, favoriteCollectionIds: [] })
+  expect(mergeArchivedTask(local, remote)).toMatchObject({
+    outputImages: ['C'], removedOutputImageIndices: [0], inputImageIds: ['a'], markupImageId: 'layer',
+    isFavorite: true, favoriteCollectionIds: ['album'],
+  })
+})
+
+it('本地抠图结果保留，其他设备覆盖重试后不会把旧结果写回', () => {
+  const local = historyTask({ ...task, transparentOriginalImages: ['raw', ''], outputImages: ['cutout', 'c'] })
+  expect(mergeArchivedTask(local, task).outputImages).toEqual(['cutout', 'c'])
+  const before = historyStamp({ id: task.id, type: 'task', value: task, hash: hashEntity(task) }, 1)
+  const retry = { ...task, outputImages: ['retry'], startedAt: 51 }
+  expect(mergeArchivedTask(local, retry, before)).toEqual(retry)
+  expect(mergeArchivedTask(local, retry)).toEqual(retry)
+  expect(mergeArchivedTask(retry, local, before)).toEqual(retry)
 })
 
 it('并发续写会话保留两个分支，已从另一端删掉的会话轮次不会复活', () => {

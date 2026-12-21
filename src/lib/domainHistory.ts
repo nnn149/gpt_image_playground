@@ -128,6 +128,38 @@ export function historyStamp(entry: HistoryEntry, revision: number): HistoryStam
   return stamp
 }
 
+/** 首次收到网关归档时，原设备可能已收藏、删图或本地抠图，这些操作在 API 归档中不可见。 */
+export function mergeArchivedTask(local: TaskRecord, archived: TaskRecord, base?: HistoryStamp) {
+  const task = { ...archived }
+  if (base ? base.favorites !== hashEntity([local.isFavorite, local.favoriteCollectionIds]) : local.isFavorite) {
+    task.isFavorite = local.isFavorite
+    task.favoriteCollectionIds = local.favoriteCollectionIds
+  }
+  // 覆盖重试沿用任务 ID 和创建时间，旧执行批次的删图和抠图不能用于新结果。
+  const started = local.startedAt ?? local.createdAt
+  const remoteStarted = archived.startedAt ?? archived.createdAt
+  const differentRun = started !== remoteStarted && (base || local.createdAt === archived.createdAt || remoteStarted !== archived.createdAt)
+  if (differentRun && started < remoteStarted) return task
+  if (differentRun || local.transparentOriginalImages?.some(Boolean) || local.outputImages.length > archived.outputImages.length) {
+    return { ...local, isFavorite: task.isFavorite, favoriteCollectionIds: task.favoriteCollectionIds }
+  }
+  if (local.markupImageId || local.maskImageId || local.inputImageIds.length > archived.inputImageIds.length) {
+    task.inputImageIds = local.inputImageIds
+    task.maskImageId = local.maskImageId
+    task.maskTargetImageId = local.maskTargetImageId
+    task.markupImageId = local.markupImageId
+  }
+  if (local.removedOutputImageIndices?.length) {
+    const removed = new Set(local.removedOutputImageIndices)
+    task.outputImages = task.outputImages.filter((_, i) => !removed.has(i))
+    task.removedOutputImageIndices = local.removedOutputImageIndices
+    task.outputErrors = local.outputErrors
+    task.status = local.status
+    task.error = local.error
+  }
+  return historyTask(task)
+}
+
 /** 旧设备的收藏变更不能恢复已删图片。并发追加的不同回复保留为独立分支。 */
 export function mergeHistoryChanges(local: HistoryEntry, remote: HistoryEntry, base: HistoryStamp, localNewer?: boolean): HistoryEntry {
   if (local.type === 'task') {

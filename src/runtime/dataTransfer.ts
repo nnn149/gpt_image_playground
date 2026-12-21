@@ -615,7 +615,7 @@ export async function importData(
             updateDataProgress('写入图片和缩略图', ++filesDone, fileTotal, 'file')
             const dataUrl = readExportZipFileAsDataUrl(zipFiles, info.path)
             if (!dataUrl) continue
-            const id = DOMAIN_LOGIN ? await hashDataUrl(dataUrl) : originalId
+            const id = DOMAIN_LOGIN ? await hashDataUrl(dataUrl, originalId) : originalId
             if (DOMAIN_LOGIN) {
               imageMaps[multipart ? 0 : idx].set(originalId, id)
               if (await getImageMeta(id)) continue

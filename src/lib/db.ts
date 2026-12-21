@@ -2,9 +2,10 @@ import { DEFAULT_PARAMS, type StoredImage, type StoredImageThumbnail, type TaskR
 import { t } from '../i18n'
 import * as indexedDbBackend from './dbIndexedDb'
 import * as tauriBackend from './dbTauri'
+import { dataUrlToBytes } from './dataUrl'
 import { DOMAIN_LOGIN } from './domainSession'
 import { isTauri } from './platform'
-import { sha256Hex } from './syncCrypto'
+import { sha256HexAsync } from './syncCrypto'
 import { normalizeTaskImageMetadata } from './taskState'
 import { hasImageDimensions } from './size'
 
@@ -150,11 +151,14 @@ export async function getImageThumbnail(id: string): Promise<StoredImageThumbnai
 
 // ===== Image hashing & dedup =====
 
-export async function hashDataUrl(dataUrl: string): Promise<string> {
-  if (!globalThis.crypto?.subtle) {
-    // 企业内网 HTTP 和 HTTPS 下导入同一份备份时，图片 ID 必须一致。
-    return DOMAIN_LOGIN ? sha256Hex(dataUrl) : hashDataUrlFallback(dataUrl)
+export async function hashDataUrl(dataUrl: string, originalId?: string): Promise<string> {
+  if (DOMAIN_LOGIN) {
+    // 网关和浏览器共用文件内容指纹。旧备份经校验后保留原 ID，避免重复导入任务。
+    if (originalId && /^[a-f0-9]{64}$/.test(originalId)
+      && await sha256HexAsync(new TextEncoder().encode(dataUrl)) === originalId) return originalId
+    return 'sha256-' + await sha256HexAsync((await dataUrlToBytes(dataUrl)).bytes)
   }
+  if (!globalThis.crypto?.subtle) return hashDataUrlFallback(dataUrl)
 
   const data = new TextEncoder().encode(dataUrl)
   const hashBuffer = await crypto.subtle.digest('SHA-256', data)

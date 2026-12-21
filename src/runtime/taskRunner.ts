@@ -352,7 +352,7 @@ export function stopBatchPrompts() {
   useStore.getState().showToast(t('taskRunner.batchStoppedAfterSubmittingOfPromptsStarted', { started: progress.started, count: progress.total }), 'info')
 }
 
-async function executeTask(taskId: string, activeProfile: ApiProfile, requestSettings: AppSettings, prepared: ReturnType<typeof prepareImageRequest>, inputImageUrls: (string | null)[], clientParams: TaskParams, batchId?: string, retryOfRunId?: string) {
+async function executeTask(taskId: string, activeProfile: ApiProfile, requestSettings: AppSettings, prepared: ReturnType<typeof prepareImageRequest>, inputImageUrls: (string | null)[], clientParams: TaskParams, batchId?: string, retryOfRunId?: string, overwrite?: boolean) {
   const task = useStore.getState().tasks.find((t) => t.id === taskId)
   if (!task) return
   const execution = Symbol(taskId)
@@ -386,6 +386,7 @@ async function executeTask(taskId: string, activeProfile: ApiProfile, requestSet
     const result = await callImageApi({
       recording: {
         runId: task.runId!, batchId, retryOfRunId, clientTaskId: taskId,
+        createdAt: task.createdAt, startedAt: task.startedAt ?? task.createdAt, overwrite,
         userPrompt: task.prompt, params: clientParams, sourceMode: task.sourceMode ?? 'gallery',
       },
       settings: requestSettings,
@@ -547,7 +548,7 @@ export async function retryTask(task: TaskRecord) {
     ])
   }
 
-  executeTask(taskId, activeProfile, createSettingsForApiProfile(settings, activeProfile), prepared, inputImageUrls, { ...source.params, ...source.searchPreferences }, undefined, source.runId)
+  executeTask(taskId, activeProfile, createSettingsForApiProfile(settings, activeProfile), prepared, inputImageUrls, { ...source.params, ...source.searchPreferences }, undefined, source.runId, overwrite)
 }
 
 export async function reuseConfig(task: TaskRecord) {

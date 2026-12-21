@@ -3,7 +3,7 @@ import { isEmptyAgentConversation } from '../lib/agentConversationState'
 import { useSettingsDataTransfer } from '../lib/dataProgress'
 import { accountKey, DOMAIN_LOGIN, domainSession } from '../lib/domainSession'
 import {
-  historyConversation, historyKey, historyStamp, historyTask, mergeHistoryChanges,
+  historyConversation, historyKey, historyStamp, historyTask, mergeArchivedTask, mergeHistoryChanges,
   type HistoryEntry, type HistoryKey, type HistoryStamp,
 } from '../lib/domainHistory'
 import {
@@ -88,8 +88,15 @@ async function applyChanges(changes: RemoteChange[], sync: DomainSyncState, impo
       const remote: HistoryEntry = { type, id, value: change.value, hash: hashEntity(change.value) }
       stamps[key] = { ...historyStamp(remote, revision), token: change.token }
       const edit = sync.edits?.[key]
-      next = a && base && a.hash !== base.hash && a.hash !== remote.hash
-        ? mergeHistoryChanges(a, remote, base, edit?.hash !== a.hash || compareHlc(edit.hlc, change.hlc) > 0) : remote
+      next = remote
+      if (a && a.hash !== remote.hash && (!base || a.hash !== base.hash)) {
+        if (type === 'task' && change.hlc.endsWith('-archive')) {
+          const value = mergeArchivedTask(a.value as TaskRecord, remote.value as TaskRecord, base)
+          next = { type, id, value, hash: hashEntity(value) }
+        } else if (base) {
+          next = mergeHistoryChanges(a, remote, base, edit?.hash !== a.hash || compareHlc(edit.hlc, change.hlc) > 0)
+        }
+      }
       if (next.hash === a?.hash) continue
     }
     if (type === 'task') {
@@ -97,6 +104,19 @@ async function applyChanges(changes: RemoteChange[], sync: DomainSyncState, impo
       if (before) for (const image of collectReferencedImageIds([before])) oldImages.add(image)
       if (next) {
         const task = sanitizeIncomingTask(historyTask(next.value as TaskRecord))
+        // 同次生成的本机诊断信息不随历史上传，也不应被网关返回的精简记录清空。
+        if (before?.runId && (before.startedAt ?? before.createdAt) === (task.startedAt ?? task.createdAt)) {
+          task.runId = before.runId
+          task.searchGrounding = before.searchGrounding
+          if (task.status === 'error' && before.status === 'error') {
+            task.rawResponsePayload = before.rawResponsePayload
+            task.streamPartialImageIds = before.streamPartialImageIds
+          }
+          if (before.outputImages.length === task.outputImages.length && before.outputImages.every((img, i) => img === task.outputImages[i])) {
+            task.downloadedImageUrls = before.downloadedImageUrls
+            task.rawImageUrls = before.rawImageUrls
+          }
+        }
         tasks.set(id, task)
         tasksToPut.push(task)
       } else {
@@ -175,12 +195,15 @@ async function exchange(sync: DomainSyncState, signal: AbortSignal) {
     dirty = true
   }
   if (dirty) await saveDomainState(sync)
+  const localTasks = new Map(useStore.getState().tasks.map((task) => [task.id, task]))
   const known = [...local].map(([key, entry]) => ({
     type: entry.type, id: entry.id, token: sync.baseline[key]?.token,
     revision: sync.baseline[key]?.deleted ? 0 : sync.baseline[key]?.revision ?? 0,
+    runId: entry.type === 'task' && sync.baseline[key]?.hash !== entry.hash ? localTasks.get(entry.id)?.runId : undefined,
   }))
   const response = await domainRequest('pull', { known }, signal)
-  const pull: { revision: number, changes: RemoteChange[] } = await response.json()
+  const pull: { revision: number, changes: RemoteChange[], pending?: { id: string }[] } = await response.json()
+  const archiving = new Set(pull.pending?.map((item) => item.id))
   let revision = pull.revision
   const push = async (changes: unknown[]) => {
     const result = await domainRequest('push', { revision, changes }, signal)
@@ -199,7 +222,12 @@ async function exchange(sync: DomainSyncState, signal: AbortSignal) {
     })
   }
 
-  const changes = pull.changes.filter((item) => !deleting.has(historyKey(item)))
+  const changes = pull.changes.filter((item) => {
+    const key = historyKey(item)
+    if (deleting.has(key)) return false
+    if (item.type !== 'task' || item.deleted) return true
+    return !archiving.has(item.id) && (!localTasks.has(item.id) || local.has(key))
+  })
   const oldImages = new Set<string>()
   const result = await receiveDomainImages(changes, sync, signal, async (batch, imported) => {
     await flushPendingSyncStateWrites()
@@ -217,31 +245,48 @@ async function exchange(sync: DomainSyncState, signal: AbortSignal) {
       return !removed.has(key) && (!local.has(key) || currentKeys.has(key))
     }), sync, imported, oldImages)
     await saveDomainState(sync)
-  })
+  }, localTasks)
   // 一个批次移除的图片仍可能被后面的任务引用，待整轮拉取结束再清理本机缓存。
   if (oldImages.size) await deleteUnreferencedImageIds(oldImages, { onError: () => console.warn('清理本机图片缓存失败') })
 
   const entries = [...localHistory()].filter(([key, item]) => {
-    if (item.type === 'task' && result.failedTasks.has(item.id)) return false
+    // 拉取期间刚结束的任务留到下一轮，先确认网关是否已在处理该次生成。
+    if (item.type === 'task' && (result.failedTasks.has(item.id) || archiving.has(item.id) || !local.has(key))) return false
     const stamp = sync.baseline[key]
     return !stamp?.deleted && !deleting.has(key) && stamp?.hash !== item.hash
   }).map(([, item]) => item)
-  for (let i = 0; i < entries.length; i += 50) {
-    const batch = entries.slice(i, i + 50)
-    const images = await sendDomainImages(batch, sync, signal)
-    const tokens = await push(batch.map((entry, idx) => {
-      const edit = edits[historyKey(entry)]
-      return {
-        type: entry.type, id: entry.id, value: entry.value, hashes: images[idx],
-        hlc: edit?.hash === entry.hash ? edit.hlc : clock(),
+  let uploadError: unknown
+  const upload = async (batch: HistoryEntry[]) => {
+    try {
+      const images = await sendDomainImages(batch, sync, signal)
+      const tokens = await push(batch.map((entry, idx) => {
+        const edit = edits[historyKey(entry)]
+        return {
+          type: entry.type, id: entry.id, value: entry.value, hashes: images[idx],
+          hlc: edit?.hash === entry.hash ? edit.hlc : clock(),
+        }
+      }))
+      for (const entry of batch) {
+        const key = historyKey(entry)
+        sync.baseline[key] = { ...historyStamp(entry, revision), token: tokens.get(key) }
       }
-    }))
-    for (const entry of batch) {
-      const key = historyKey(entry)
-      sync.baseline[key] = { ...historyStamp(entry, revision), token: tokens.get(key) }
+    } catch (err) {
+      signal.throwIfAborted()
+      if (err instanceof SyncHttpError && ![400, 413, 422].includes(err.status)) throw err
+      if (err instanceof TypeError || err instanceof DOMException && err.name === 'TimeoutError') throw err
+      // 仅拆分异常批次，缺图或格式错误的单条记录不阻挡其他任务和收藏。
+      if (batch.length === 1) {
+        uploadError ??= err
+        return
+      }
+      const mid = Math.floor(batch.length / 2)
+      await upload(batch.slice(0, mid))
+      await upload(batch.slice(mid))
+      return
     }
     await saveDomainState(sync)
   }
+  for (let i = 0; i < entries.length; i += 50) await upload(entries.slice(i, i + 50))
 
   const store = useStore.getState()
   const available = new Set(store.tasks.map((task) => task.id))
@@ -258,6 +303,11 @@ async function exchange(sync: DomainSyncState, signal: AbortSignal) {
   }
   useSyncStatus.setState({ unavailableTasks: new Set(refs.filter((item) => !item.deleted).map((item) => item.id)) })
   if (result.failedTasks.size) throw result.error
+  if (uploadError) throw uploadError
+  if (archiving.size) {
+    useSyncStatus.setState({ pending: true })
+    return
+  }
   sync.edits = {}
   sync.revision = revision
   sync.lastSyncAt = Date.now()
@@ -298,12 +348,11 @@ export function syncDomainData(manual = false): Promise<void> {
       if (navigator.locks?.request) await navigator.locks.request(accountKey('playground-sync'), { signal }, run)
       else await run()
       failures = 0
-      if (manual) useStore.getState().showToast(t('domainSync.success'), 'success')
+      if (manual && !useSyncStatus.getState().pending) useStore.getState().showToast(t('domainSync.success'), 'success')
     } catch (err) {
       if (signal.aborted) return
       console.warn('云同步失败', err)
       useSyncStatus.setState({ failed: true, pending: true })
-      if (manual) useStore.getState().showToast(t('domainSync.retry'), 'error')
       failures++
     } finally {
       useSyncStatus.setState({ syncing: false })

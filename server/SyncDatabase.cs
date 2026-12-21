@@ -4,13 +4,13 @@ internal sealed partial class GatewayDatabase
     (long)(await QueryAsync("SELECT Revision FROM dbo.PlaygroundSyncAccount WHERE UserLoginId=@owner",
       ct, ("owner", owner)) ?? 0L);
 
-  internal async Task<string> PullSyncAsync(string owner, string known, CancellationToken ct) =>
-    (string)(await QueryAsync("""
+  internal async Task<string> PullSyncAsync(string owner, string known, bool recording, CancellationToken ct) =>
+    (string)(await QueryAsync($"""
       SET XACT_ABORT ON;
       DECLARE @seen TABLE (Kind varchar(24), K nvarchar(128) COLLATE Latin1_General_100_BIN2,
-        Rev bigint, Token uniqueidentifier, PRIMARY KEY (Kind,K));
-      INSERT @seen SELECT [type],id,revision,token FROM OPENJSON(@known)
-        WITH ([type] varchar(24), id nvarchar(128), revision bigint, token uniqueidentifier);
+        Rev bigint, Token uniqueidentifier, RunId uniqueidentifier, PRIMARY KEY (Kind,K));
+      INSERT @seen SELECT [type],id,revision,token,TRY_CONVERT(uniqueidentifier,runId) FROM OPENJSON(@known)
+        WITH ([type] varchar(24), id nvarchar(128), revision bigint, token uniqueidentifier, runId varchar(36));
       BEGIN TRANSACTION;
       DECLARE @rev bigint=COALESCE((SELECT Revision FROM dbo.PlaygroundSyncAccount WITH (HOLDLOCK)
                                     WHERE UserLoginId=@owner),0);
@@ -29,7 +29,9 @@ internal sealed partial class GatewayDatabase
         SELECT e.Id FROM @seen s JOIN dbo.PlaygroundSyncEntity e ON e.UserLoginId=@owner
           AND e.EntityType=s.Kind AND e.EntityId=s.K
         WHERE e.Revision<>s.Rev AND (e.IsDeleted=1 OR (s.Rev>0 AND s.Token=e.SyncToken));
-      SELECT (SELECT @rev AS revision, JSON_QUERY(ISNULL((
+      DECLARE @pending nvarchar(max)=N'[]';
+      {(recording ? PendingGallerySql : "")}
+      SELECT (SELECT @rev AS revision, JSON_QUERY(@pending) AS pending, JSON_QUERY(ISNULL((
         SELECT e.EntityType AS [type], e.EntityId AS id, e.Revision AS revision, e.ClientHlc AS hlc,
           CASE WHEN e.IsDeleted=0 THEN e.SyncToken END AS token, e.IsDeleted AS deleted, JSON_QUERY(CASE WHEN e.IsDeleted=0 THEN e.PayloadJson END) AS [value],
           JSON_QUERY(ISNULL((SELECT i.ImageId AS id, LOWER(CONVERT(varchar(64),o.Sha256,2)) AS hash,

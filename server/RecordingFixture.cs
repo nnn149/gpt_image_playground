@@ -19,6 +19,13 @@ internal sealed partial class GatewayDatabase
       if (row.ContainsKey("run") && File.Exists(fixture + ".fail")) throw new IOException();
       if (row.ContainsKey("status") && File.Exists(fixture + ".offline")) throw new IOException();
       File.AppendAllText(fixture + ".rows", row.ToJsonString() + "\n");
+      if (row.ContainsKey("after") || row.ContainsKey("task") && !row.ContainsKey("run"))
+      {
+        var history = JsonNode.Parse(File.ReadAllText(fixture))?["gallery"];
+        return row.ContainsKey("after") ? history?["page"]?.ToJsonString() ?? """{"lastId":0}"""
+          : history?[row["task"]!.ToString()]?.ToJsonString();
+      }
+      if (row.ContainsKey("changes")) return "{}";
       if (row["id"] is null)
         return row["job"] != null && jobs.TryGetValue((row["owner"]!.ToString(), row["job"]!.ToString()), out var job) ? job : null;
       var id = Guid.Parse(row["id"]!.ToString());

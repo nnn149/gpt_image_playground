@@ -140,7 +140,7 @@ The [gateway edition](server/README.md#域登录) checks for an employee record 
 
 The gateway edition uses [enterprise cloud sync](server/README.md#企业云同步) after sign-in. New devices receive all images for the latest 100 tasks and the latest 100 Agent chats. Existing local history is kept. Check “Settings → Cloud sync” or import and export compatible ZIP backups in “Settings → Data management”. Backups omit account details and settings. Deleting records hides them across devices. Clearing local data affects only the current device.
 
-The gateway can optionally [record API calls and archive images](server/README.md#调用记录与图片归档). SQL Server stores call details and prompts. A private MinIO bucket stores input and output images.
+The gateway can optionally [record API calls and archive images](server/README.md#调用记录与图片归档). SQL Server stores call details and prompts. A private MinIO bucket stores input and output images. When enabled, the gateway automatically saves new gallery tasks from the archive, so the browser can skip uploading images already stored there.
 
 Windows users can install the desktop app directly. The web app can be deployed to Vercel, GitHub Pages, Cloudflare Workers, Docker, or any static file host.
 

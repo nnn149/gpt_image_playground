@@ -70,7 +70,7 @@ const until = async (fn) => {
   throw Error('等待验证超时 ' + fn)
 }
 const runId = randomUUID()
-const context = { runId, userPrompt: '原词', sourceMode: 'gallery', params: { n: 4 }, userLoginId: 'bob' }
+const context = { runId, clientTaskId: 'task-a', createdAt: 1234, startedAt: 5678, userPrompt: '原词', sourceMode: 'gallery', params: { n: 4 }, userLoginId: 'bob' }
 let child, origin, cookie
 async function login(userName) {
   const auth = await fetch(origin + '/api/auth/login', {
@@ -120,6 +120,7 @@ try {
   assert.deepEqual(await (await poll(res.headers.get('x-gateway-task'))).json(), answer)
   const row = rows().find((item) => item.id === requestId(res) && item.run)
   assert.deepEqual([row.owner, row.run, row.userPrompt, row.prompt, row.sent], ['alice', runId, '原词', '实发', 'mapped'])
+  assert.deepEqual(JSON.parse(row.client), { schemaVersion: 1, n: 4, requestCount: 1, inputCount: 0, createdAt: 1234, startedAt: 5678 })
   assert.equal((await finished(res)).outputs, '4')
   assert.deepEqual(JSON.parse(requests.at(-1).data), { model: 'mapped', prompt: '实发', n: 4, size: '1024x1024' })
   await until(() => rows().filter((r) => r.state === 'stored').length === 4)
@@ -131,6 +132,7 @@ try {
   answer = { data: [{ b64_json: b64 }] }
   const edit = await submit('openai/images/edits', form)
   assert.equal((await finished(edit)).status, 'succeeded')
+  assert.equal(JSON.parse(rows().find((r) => r.id === requestId(edit) && r.run).client).inputCount, 4)
   const upload = requests.at(-1)
   const fields = await new Response(upload.data, { headers: upload.headers }).formData()
   assert.equal(fields.has('_gatewayContext'), false)

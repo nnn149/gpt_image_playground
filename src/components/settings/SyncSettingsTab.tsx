@@ -73,7 +73,7 @@ function DomainSyncTab() {
   const language = useLanguage()
   const sync = useSyncStatus()
   const busy = useSettingsDataTransfer((s) => s.mode !== null)
-  const status = sync.syncing ? t('domainSync.syncing') : sync.failed ? t('domainSync.retry')
+  const status = sync.syncing ? t('domainSync.syncing')
     : sync.pending || !sync.lastSyncAt ? t('domainSync.pending') : t('domainSync.success')
   return (
     <div className={`${SETTING_CARD_CLASS} space-y-4`}>
@@ -85,7 +85,7 @@ function DomainSyncTab() {
         <dt className="text-fg-muted">{t('domainSync.account')}</dt>
         <dd className="break-all">{domainSession.account}</dd>
         <dt className="text-fg-muted">{t('domainSync.status')}</dt>
-        <dd role="status" className={sync.failed ? 'text-tone-red' : ''}>{status}</dd>
+        <dd role="status">{status}</dd>
         <dt className="text-fg-muted">{t('domainSync.last')}</dt>
         <dd>{sync.lastSyncAt ? formatSyncTime(sync.lastSyncAt, language) : t('domainSync.never')}</dd>
       </dl>

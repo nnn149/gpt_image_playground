@@ -203,9 +203,11 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/missing
 网关版登录后自动启用。普通网页与桌面客户端沿用原有的 S3 和 WebDAV 同步方式。
 
 1. 依次执行 [initApiRecording.sql](sql/initApiRecording.sql) 和 [initCloudSync.sql](sql/initCloudSync.sql)。同步使用 `ConnectionStrings:AIGC`，运行账号需要对 `PlaygroundSyncAccount`、`PlaygroundSyncEntity`、`PlaygroundSyncEntityImage` 和 `PlaygroundImageObject` 具有 SELECT、INSERT、UPDATE 权限。脚本可重复执行。
-2. 配置下文中的 `ApiRecording.Minio`。同步与调用归档共享私有存储桶和账号内的图片对象。关闭 `ApiRecording.Enabled` 只停用调用记录。反向代理需转发 `/api/sync/` 的 GET、POST 和 PUT 请求，支持 100 MiB 文件并保留 `X-Gateway-Binding`。网关本地临时目录需可写。
-3. 同步升级前端与网关。服务重启后重新登录，在「设置 → 云同步」检查状态。登录、回到页面、网络恢复及修改历史后自动同步，失败会重试。多标签页使用当前登录会话校验，换账号时重载工作区。
+2. 配置下文中的 `ApiRecording.Minio`。同步与调用归档共享私有存储桶和账号内的图片对象。反向代理需转发 `/api/sync/` 的 GET、POST 和 PUT 请求，支持 100 MiB 文件并保留 `X-Gateway-Binding`。网关本地临时目录需可写。
+3. 同步升级前端与网关。服务重启后重新登录，在「设置 → 云同步」检查状态。登录、回到页面、网络恢复及修改历史后自动同步，失败时在后台重试。多标签页使用当前登录会话校验，换账号时重载工作区。
 4. 使用 [queryCloudSync.sql](sql/queryCloudSync.sql) 查看账号版本、最近任务、逻辑删除与图片复用情况。
+
+开启 `ApiRecording.Enabled` 后，网关会在调用结束、图片归档完成后自动把新画廊任务写入同步表。浏览器继续同步收藏、删除、Agent 会话和任务、备份导入及本地抠图等变更。归档长时间未完成时，浏览器会尝试补传。关闭调用记录并重启网关后，浏览器仍会同步历史。
 
 新设备最多获取最近 100 个已结束的任务，按任务创建时间与 ID 倒序。画廊和 Agent 图片任务共用这一范围，一个任务里的多张结果图和参考图一起恢复。另取最近 100 个 Agent 会话，保留分支、文字和引用，范围外的图片显示未同步提示。缩略图由浏览器生成。
 
@@ -214,6 +216,17 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/missing
 删除任务、结果图、会话或收藏夹时，同步表标记删除，API 记录和 MinIO 文件保留。清空本机缓存不删除云端历史。用户设置、凭据和草稿只留在本机。旧版未区分账号的浏览器历史不会自动导入。
 
 「设置 → 数据管理」支持原版 ZIP 及分卷备份。导入归当前用户，重复内容按记录和图片去重，冲突和已删除的 ID 会重新分配。导出包含本机所有可用历史和图片，排除账号、设置、调用编号和临时链接。换机前若需保留 100 个任务以外的图片，可先导出完整备份。
+
+### 按账号补录画廊历史
+
+网关不会自动补录升级前的归档。需要恢复历史时，在 `server/` 下使用目标数据库和存储桶的配置，将 `alice` 替换为域短账号。先预览任务和结果图数量，确认后再执行补录。两条命令均执行后退出。
+
+```sh
+dotnet run -- --preview-gallery alice
+dotnet run -- --backfill-gallery alice
+```
+
+补录只添加该账号缺少且归档完整的画廊任务，跳过已有任务和已同步的删除标记。仅在原浏览器删除且从未同步的记录可能重新出现。补录后，该账号的设备会按上述范围同步。
 
 ## 调用记录与图片归档
 
@@ -257,3 +270,4 @@ docker compose -f deploy/nnn/compose.yaml -f deploy/nnn/compose.recording.yaml u
 - 生成结果与归档状态分别查看。上传失败后等待 30 秒、2 分钟、10 分钟、30 分钟，之后每小时重试。暂存空间默认 10 GiB，预留部分空间写入状态。空间不足、地址被拒绝或文件无效时检查 `ArchiveError` 和网关日志。
 - 提示词、图片和请求明细持续保留。删除本地图库记录不会删除归档。限制数据库、备份与 MinIO 的访问范围。
 - 执行 `(cd server && dotnet build)` 后，在仓库根目录运行 `node server/scripts/checkRecording.mjs`。验证使用本机模拟域控、数据库、上游和 MinIO，覆盖分段响应、接口映射、归档和重启恢复。追加 `--public-image` 可使用公网图片验证 HTTP 和 HTTPS 下载及各协议的归档。
+- 运行 `node server/scripts/checkGallery.mjs`，使用模拟记录验证画廊补录、图片顺序、部分失败和删除保护。

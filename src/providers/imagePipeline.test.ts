@@ -261,6 +261,6 @@ it('拆分请求保留原始任务的张数与 RunId，各自记录独立序号'
   const recording = { runId: 'run', sourceMode: 'gallery' as const, params, userPrompt: 'test' }
   const single = vi.fn(async (opts: CallApiOptions) => ({ images: [String(opts.recording?.requestIndex)] }))
   await callConcurrentImageRequests({ settings: DEFAULT_SETTINGS, prompt: 'test', inputImageDataUrls: [], params, recording }, single)
-  expect(single.mock.calls.map(([opts]) => [opts.recording?.runId, opts.recording?.requestIndex, opts.recording?.params.n, opts.params.n]))
-    .toEqual([0, 1, 2, 3].map((i) => ['run', i, 4, 1]))
+  expect(single.mock.calls.map(([opts]) => [opts.recording?.runId, opts.recording?.requestIndex, opts.recording?.requestCount, opts.recording?.params.n, opts.params.n]))
+    .toEqual([0, 1, 2, 3].map((i) => ['run', i, 4, 4, 1]))
 })

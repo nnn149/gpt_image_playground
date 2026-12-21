@@ -5,6 +5,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }
 import { DEFAULT_PARAMS, type TaskRecord } from '../types'
 import * as db from './db'
 import * as indexedDbBackend from './dbIndexedDb'
+import { sha256Hex } from './syncCrypto'
 
 describe('db 门面（网页版）', () => {
   afterEach(() => {
@@ -16,6 +17,25 @@ describe('db 门面（网页版）', () => {
       // 任务读写包含参数清洗，单独测试
       if (name === 'getAllTasks' || name === 'putTask') continue
       expect(db[name as keyof typeof db], name).toBe(fn)
+    }
+  })
+
+  it('网关版按原始文件去重，导入时只沿用与数据匹配的旧版 ID', async () => {
+    vi.stubEnv('VITE_DOMAIN_LOGIN', 'true')
+    vi.resetModules()
+    try {
+      const { hashDataUrl } = await import('./db')
+      const url = 'data:image/png;base64,AQIDBA=='
+      const binary = 'sha256-' + sha256Hex(new Uint8Array([1, 2, 3, 4]))
+      const legacy = sha256Hex(url)
+      expect(await hashDataUrl(url)).toBe(binary)
+      expect(await hashDataUrl(url.replace('png', 'jpeg'))).toBe(binary)
+      expect(await hashDataUrl(url, legacy)).toBe(legacy)
+      expect(await hashDataUrl(url, 'a'.repeat(64))).toBe(binary)
+      expect(await hashDataUrl(url, 'sha256-' + 'a'.repeat(64))).toBe(binary)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
     }
   })
 
