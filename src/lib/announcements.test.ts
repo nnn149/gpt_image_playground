@@ -288,19 +288,8 @@ describe('announcement locales', () => {
     expect(fr.media?.src).toBe('https://web.example.com/app/announcements/client-intro.html')
   })
 
-  it('public/announcements.json 的两条公告均支持英文分流并共用 id', () => {
-    const raw = JSON.parse(readFileSync(resolve(process.cwd(), 'public/announcements.json'), 'utf8')) as unknown
-    const list = parseAnnouncements(raw)
-    expect(list.map((item) => item.id)).toEqual(['2026-11-seedream', '2026-10-desktop-client'])
-
-    const [models, client] = list.map((item) => localizeAnnouncement(item, 'en'))
-    expect(models.id).toBe('2026-11-seedream')
-    expect(models.title).toBe('Gemini, Grok, and Seedream image models')
-    expect(models.note).toContain('model list')
-
-    expect(client.id).toBe('2026-10-desktop-client')
-    expect(client.title).toBe('Try the new desktop client')
-    expect(client.action).toBeUndefined()
-    expect(client.media?.src).toBe('https://web.example.com/app/announcements/client-intro.en.html')
+  it('网页和客户端均不发布启动公告', () => {
+    const raw = JSON.parse(readFileSync(resolve(process.cwd(), 'public/announcements.json'), 'utf8'))
+    expect(raw).toEqual([])
   })
 })

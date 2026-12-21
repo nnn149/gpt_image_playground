@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -8,7 +7,19 @@ import { setLanguage } from '../lib/i18n'
 import AnnouncementModal from './AnnouncementModal'
 
 it('localizes announcement controls and preserves fetched content and dismissal', async () => {
-  const bundled = JSON.parse(readFileSync('public/announcements.json', 'utf8'))
+  const bundled = [
+    {
+      id: 'models', title: '模型', content: '模型说明',
+      media: { type: 'html', src: 'announcements/models-intro-3.html' },
+      locales: { en: { title: 'Models', content: 'Model details' } },
+    },
+    {
+      id: 'desktop', title: '客户端', content: '客户端说明',
+      when: { platform: 'web', os: 'windows' },
+      media: { type: 'html', src: 'announcements/client-intro.html' },
+      locales: { en: { title: 'Desktop', content: 'Desktop details', mediaSrc: 'announcements/client-intro.en.html' } },
+    },
+  ]
   const legacy = { id: 'legacy', title: '旧公告', content: '原正文', when: { language: 'zh-CN' } }
   const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [...bundled, legacy] })
   const root = createRoot(document.createElement('div'))
